@@ -366,7 +366,8 @@ function updateEtaBanner(location) {
         }`;
     }
 
-    const destinationLabel = `Live • On the way to ${assignedStop.name}`;
+    // The stop name is shown beside the pill; repeating it here only truncated.
+    const destinationLabel = "Live • On the way";
 
     if (location?.stop_passed === true) {
         setEtaBanner(`Live • ${assignedStop.name}`, "Passed", true);
@@ -413,8 +414,8 @@ function updateEtaBanner(location) {
         const lastUpdateAge = lastLocationReceivedAt ? Date.now() - lastLocationReceivedAt : Infinity;
 
         if (lastEtaMinutes !== null && lastUpdateAge <= GPS_GRACE_PERIOD_MS) {
-            setEtaBanner(destinationLabel, `~${lastEtaMinutes} mins • Updating location…`, true);
-            updateMyStopLive(`~${lastEtaMinutes} mins • Updating location…`);
+            setEtaBanner(destinationLabel, `~${lastEtaMinutes} mins`, true);
+            updateMyStopLive("Updating location…");
             return;
         }
 
@@ -1290,7 +1291,7 @@ function showUnassignedState() {
     };
     set("studentBusRoute", "No bus assigned yet");
     set("myStopName", "Not assigned");
-    set("myStopEta", "ETA: —");
+    set("myStopEta", "");
     set("myStopDistance", "Ask the transport office");
     set("driverName", "No driver yet");
     set("driverDetails", "Waiting for bus assignment");
@@ -1467,10 +1468,27 @@ function setMyStopState(name, route, bus, driver, showRetry = false) {
     }
 }
 
+// The large ETA line already shows the minutes; this line adds what it
+// does not: the clock time of arrival, or a plain status.
+function describeMyStopLive(eta, now = new Date()) {
+    const text = String(eta || "");
+    const minutes = text.match(/^~(\d+) mins?$/);
+    if (minutes) {
+        const arrival = new Date(now.getTime() + Number(minutes[1]) * 60000);
+        return `Arrives ≈ ${arrival.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    }
+    if (/updating/i.test(text)) return "Updating location…";
+    if (/calculating/i.test(text)) return "Waiting for bus GPS";
+    if (text === "Passed") return "Bus has left your stop";
+    if (text === "Arriving") return "Be at your stop now";
+    if (/^Waiting/.test(text) || text === "Resuming soon") return "Bus is waiting at your stop";
+    return text;
+}
+
 function updateMyStopLive(eta) {
     const element = document.getElementById("myStopEta");
     if (element) {
-        element.textContent = `ETA: ${eta}`;
+        element.textContent = describeMyStopLive(eta);
     }
 }
 
