@@ -4,6 +4,129 @@
 
 const API_BASE = "https://kambus-backend.onrender.com";
 const WS_BASE = API_BASE.replace(/^http/, "ws");
+window.API_BASE = API_BASE;
+window.WS_BASE = WS_BASE;
+
+// ========================================================================
+// AUTHENTICATION & SESSION MANAGEMENT
+// ========================================================================
+
+function getToken() {
+    let token = localStorage.getItem("kambus_token");
+    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
+        try {
+            token = window.AndroidSession.getToken();
+            if (token) localStorage.setItem("kambus_token", token);
+        } catch (_) {}
+    }
+    return token;
+}
+window.getToken = getToken;
+
+function checkStudentAuth() {
+    if (window.__kambusSigningOut) return false;
+    const token = getToken();
+    let role = localStorage.getItem("kambus_role");
+    if (!role && window.AndroidSession && typeof window.AndroidSession.getRole === "function") {
+        try { role = window.AndroidSession.getRole(); } catch (_) {}
+    }
+    if (!token || (role && role !== "student")) {
+        executeStudentLogout({ skipBackend: true, reason: "unauthenticated" });
+        return false;
+    }
+    return true;
+}
+window.checkStudentAuth = checkStudentAuth;
+
+let isExecutingLogout = false;
+
+async function executeStudentLogout(options = {}) {
+    if (isExecutingLogout && !options.force) return;
+    isExecutingLogout = true;
+    window.__kambusSigningOut = true;
+
+    // 1. Immediately terminate WebSocket and prevent reconnection
+    if (typeof wsReconnectTimer !== "undefined" && wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+    }
+    if (typeof notificationSocket !== "undefined" && notificationSocket) {
+        try {
+            notificationSocket.onclose = null;
+            notificationSocket.onerror = null;
+            notificationSocket.close(1000, "Logout");
+        } catch (_) {}
+        notificationSocket = null;
+    }
+
+    // 2. Stop all background intervals, polling, and timers
+    if (typeof updateTimer !== "undefined" && updateTimer) {
+        clearInterval(updateTimer);
+        updateTimer = null;
+    }
+    if (typeof driverAlertsInterval !== "undefined" && driverAlertsInterval) {
+        clearInterval(driverAlertsInterval);
+        driverAlertsInterval = null;
+    }
+    if (typeof entitlementsInterval !== "undefined" && entitlementsInterval) {
+        clearInterval(entitlementsInterval);
+        entitlementsInterval = null;
+    }
+    if (typeof drawerCloseTimer !== "undefined" && drawerCloseTimer) {
+        clearTimeout(drawerCloseTimer);
+        drawerCloseTimer = null;
+    }
+
+    // 3. Inform Backend if not skipped and token is present
+    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    if (!options.skipBackend && token) {
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 1800);
+            await fetch(`${API_BASE}/auth/logout`, {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${token}`,
+                    "Content-Type": "application/json"
+                },
+                signal: controller.signal,
+                keepalive: true
+            }).catch(() => {});
+            clearTimeout(timeoutId);
+        } catch (_) {}
+    }
+
+    // 4. Thoroughly purge all stored student, session, and cache keys
+    const keysToRemove = [
+        "kambus_token",
+        "kambus_role",
+        "kambus_user_id",
+        "kambus_student_dashboard",
+        "kambus_campus_entitlements",
+        "kambus_student_profile",
+        "kambus_dismissed_alerts",
+        "kambus_dismissed_polls",
+        "kambus_temporary_stop_draft",
+        "kambus_permanent_stop_draft",
+        "kambus_qr_pass_cache",
+        "token",
+        "role",
+        "user_id"
+    ];
+    for (const key of keysToRemove) {
+        try { localStorage.removeItem(key); } catch (_) {}
+    }
+    try { sessionStorage.clear(); } catch (_) {}
+
+    // 5. Invalidate native Android EncryptedSharedPreferences session
+    if (window.AndroidSession && typeof window.AndroidSession.clearSession === "function") {
+        try { window.AndroidSession.clearSession(); } catch (_) {}
+    }
+
+    // 6. Redirect to login page
+    window.location.replace("index.html");
+}
+window.executeStudentLogout = executeStudentLogout;
 
 // Sign out and return to the login screen when the server rejects the saved token
 (function () {
@@ -13,13 +136,8 @@ const WS_BASE = API_BASE.replace(/^http/, "ws");
         try {
             const input = args[0];
             const url = typeof input === "string" ? input : (input && (input.url || input.href)) || "";
-            if (response.status === 401 && url.startsWith(API_BASE) && !window.__kambusSigningOut) {
-                window.__kambusSigningOut = true;
-                localStorage.removeItem("kambus_token");
-                localStorage.removeItem("kambus_role");
-                localStorage.removeItem("kambus_user_id");
-                localStorage.removeItem("kambus_student_dashboard");
-                window.location.replace("index.html");
+            if (response.status === 401 && !url.includes("/auth/login") && !url.includes("/auth/logout") && !window.__kambusSigningOut) {
+                executeStudentLogout({ skipBackend: true, reason: "unauthorized" });
             }
         } catch (e) { /* never break the original request */ }
         return response;
@@ -41,6 +159,8 @@ let map = null;
 let busMarker = null;
 let busData = null;
 let updateTimer = null;
+let driverAlertsInterval = null;
+let entitlementsInterval = null;
 
 let assignedBusId = null;
 let assignedStop = null;
@@ -79,6 +199,14 @@ let lastEtaMinutes = null;
 let stoppedSince = null;
 let lastLocationReceivedAt = null;
 let studentAssignmentRequest = 0;
+let wsBusRefreshTimer = null;
+function scheduleWsBusRefresh(delayMs = 2000) {
+    if (wsBusRefreshTimer) clearTimeout(wsBusRefreshTimer);
+    wsBusRefreshTimer = setTimeout(() => {
+        wsBusRefreshTimer = null;
+        loadStudentBus(true);
+    }, delayMs);
+}
 let studentAssignmentVersion = 0;
 
 function clearStudentAssignmentTracking() {
@@ -122,7 +250,12 @@ const FALLBACK_SPEED_KMH = 15;
 // ========================================================================
 
 function getToken() {
-    return localStorage.getItem("kambus_token");
+    let token = localStorage.getItem("kambus_token");
+    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
+        token = window.AndroidSession.getToken();
+        if (token) localStorage.setItem("kambus_token", token);
+    }
+    return token;
 }
 
 // ========================================================================
@@ -783,8 +916,8 @@ function updateBusOnMap(data) {
 
         busMarker.bindPopup(`
             <div style="text-align:center">
-                <strong>Assigned Bus</strong><br>
-                Bus: ${studentAssignment?.bus_number || data.bus_id || "Unassigned"}<br>
+                <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
+                ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
                 Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h
             </div>
         `);
@@ -826,8 +959,8 @@ function updateBusOnMap(data) {
 
     busMarker.setPopupContent(`
         <div style="text-align:center">
-            <strong>Assigned Bus</strong><br>
-            Bus: ${studentAssignment?.bus_number || data.bus_id || "Unassigned"}<br>
+            <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
+            ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
             Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h<br>
             <small>Updated: ${data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : "Live"}</small>
             ${data.is_waiting ? "<br><strong class=\"text-danger\">Waiting at stop</strong>" : ""}
@@ -974,8 +1107,115 @@ function getInitialLoginDashboard() {
     }
 }
 
+function syncCachedStudentDashboard(busData, stopData) {
+    try {
+        const existing = getInitialLoginDashboard() || {};
+        const next = { ...existing };
+        if (busData && typeof busData === "object") {
+            const busKeys = [
+                "bus_id", "bus_number", "home_bus_id", "home_bus_number",
+                "registration_number", "route_id", "route_name",
+                "driver_name", "driver_phone", "active_trip", "trip_status", "trip_type",
+                "is_active", "is_alt_bus", "alternative_bus", "assignment_type", "start_date", "end_date",
+                "reallocation_type", "breakdown_reassignment", "admin_change_id", "temporary_change_id",
+                "original_bus_id", "original_bus_number", "allotment_id", "stop_passed",
+                "needs_stop_selection", "location"
+            ];
+            busKeys.forEach(k => {
+                if (k in busData) next[k] = busData[k];
+            });
+            const resolvedIsAlt = typeof busData.is_alt_bus === "boolean"
+                ? busData.is_alt_bus
+                : Boolean(busData.alternative_bus);
+            next.is_alt_bus = resolvedIsAlt;
+            next.alternative_bus = resolvedIsAlt;
+            if (!resolvedIsAlt) {
+                if (busData.assignment_type !== "permanent") {
+                    next.original_bus_id = null;
+                    next.original_bus_number = null;
+                }
+                if (busData.assignment_type === "normal" || !busData.assignment_type) {
+                    next.start_date = null;
+                    next.end_date = null;
+                    next.temporary_change_id = null;
+                }
+                next.reallocation_type = null;
+                next.breakdown_reassignment = null;
+                next.admin_change_id = null;
+                next.allotment_id = null;
+            }
+            next.assigned_bus = { ...(existing.assigned_bus || {}), ...busData, is_alt_bus: resolvedIsAlt, alternative_bus: resolvedIsAlt };
+        }
+        if (stopData && typeof stopData === "object" && (stopData.stop_id || stopData.needs_stop_selection)) {
+            const stopKeys = [
+                "stop_id", "stop_name", "name", "latitude", "longitude", "stop_order",
+                "route_id", "route_name", "driver_name", "driver_phone", "registration_number",
+                "home_stop_id", "home_stop_name", "needs_stop_selection",
+                "home_bus_id", "home_bus_number", "is_alt_bus", "alternative_bus",
+                "is_temporary", "is_custom_point",
+                "temporary_change_id", "temporary_start_date", "temporary_end_date",
+                "assignment_type", "start_date", "end_date", "original_bus_id", "original_bus_number"
+            ];
+            stopKeys.forEach(k => {
+                if (k in stopData) next[k] = stopData[k];
+            });
+            if (stopData.bus_id) next.bus_id = stopData.bus_id;
+            if (stopData.bus_number) next.bus_number = stopData.bus_number;
+            next.assigned_stop = { ...(existing.assigned_stop || {}), ...stopData };
+        }
+        next._cache_version = 2;
+        next._cached_at = Date.now();
+        localStorage.setItem("kambus_student_dashboard", JSON.stringify(next));
+        if (typeof window !== "undefined" && window.AndroidSession && typeof window.AndroidSession.saveSession === "function") {
+            const tok = (typeof getToken === "function" ? getToken() : null) || localStorage.getItem("kambus_token");
+            const role = localStorage.getItem("kambus_role") || "student";
+            const uid = localStorage.getItem("kambus_user_id") || next.user_id || "";
+            if (tok && role) {
+                window.AndroidSession.saveSession(tok, role, String(uid), JSON.stringify({ student: next }));
+            }
+        }
+    } catch (_) {}
+}
+
 function applyStopDataFromPayload(stopData) {
-    if (!stopData || !stopData.stop_id) return false;
+    if (!stopData || (!stopData.stop_id && !stopData.needs_stop_selection)) return false;
+
+    const mergedAssignment = {
+        ...(studentAssignment || {}),
+        ...(stopData.bus_id !== undefined ? { bus_id: stopData.bus_id } : {}),
+        ...(stopData.bus_number !== undefined ? { bus_number: stopData.bus_number } : {}),
+        ...(stopData.route_id !== undefined ? { route_id: stopData.route_id } : {}),
+        ...(stopData.route_name ? { route_name: stopData.route_name } : {}),
+        ...(stopData.driver_name ? { driver_name: stopData.driver_name } : {}),
+        ...(stopData.driver_phone ? { driver_phone: stopData.driver_phone } : {}),
+        ...(stopData.registration_number ? { registration_number: stopData.registration_number } : {}),
+        is_alt_bus: typeof stopData.is_alt_bus === "boolean" ? stopData.is_alt_bus : (typeof studentAssignment?.is_alt_bus === "boolean" ? studentAssignment.is_alt_bus : stopData.alternative_bus),
+        alternative_bus: typeof stopData.alternative_bus === "boolean" ? stopData.alternative_bus : (typeof studentAssignment?.alternative_bus === "boolean" ? studentAssignment.alternative_bus : stopData.is_alt_bus),
+        assignment_type: stopData.assignment_type || studentAssignment?.assignment_type || "normal",
+        start_date: stopData.start_date !== undefined ? stopData.start_date : (studentAssignment?.start_date ?? null),
+        end_date: stopData.end_date !== undefined ? stopData.end_date : (studentAssignment?.end_date ?? null),
+        original_bus_number: stopData.original_bus_number !== undefined ? stopData.original_bus_number : (studentAssignment?.original_bus_number ?? null),
+    };
+    const busLabel = formatStudentAssignmentBusLabel(mergedAssignment);
+
+    if (!stopData.stop_id && stopData.needs_stop_selection) {
+        assignedStop = null;
+        window.assignedStop = null;
+        const myStopTag = document.querySelector("#myStopCard p.tracking-wider");
+        if (myStopTag) {
+            myStopTag.textContent = "MY STOP";
+            myStopTag.className = "text-[9px] font-bold tracking-wider text-brand uppercase";
+        }
+        setMyStopState(
+            stopData.home_stop_name ? `Select stop (home: ${stopData.home_stop_name})` : "Stop selection needed",
+            mergedAssignment.route_name || `Route ${stopData.route_id || ""}`,
+            busLabel,
+            `Driver: ${mergedAssignment.driver_name || "Unavailable"}`
+        );
+        window.updateDrawerHeader?.();
+        return true;
+    }
+
     assignedStop = {
         stop_id: stopData.stop_id,
         name: stopData.stop_name || stopData.name || "Assigned Stop",
@@ -989,9 +1229,7 @@ function applyStopDataFromPayload(stopData) {
     };
     window.assignedStop = assignedStop;
 
-    const assignment = studentAssignment || stopData || {};
     const isTemp = assignedStop.is_temporary === true;
-
     const myStopTag = document.querySelector("#myStopCard p.tracking-wider");
     if (myStopTag) {
         if (isTemp) {
@@ -1004,14 +1242,14 @@ function applyStopDataFromPayload(stopData) {
     }
 
     const routeText = isTemp && assignedStop.temporary_start_date
-        ? `${assignment.route_name || 'Route ' + (stopData.route_id || '')} • ${assignedStop.temporary_start_date} → ${assignedStop.temporary_end_date}`
-        : (assignment.route_name || `Route ${stopData.route_id || ''}`);
+        ? `${mergedAssignment.route_name || 'Route ' + (stopData.route_id || '')} • ${assignedStop.temporary_start_date} → ${assignedStop.temporary_end_date}`
+        : (mergedAssignment.route_name || `Route ${stopData.route_id || ''}`);
 
     setMyStopState(
         assignedStop.name,
         routeText,
-        `Bus: ${assignment.bus_number || "Unavailable"}`,
-        `Driver: ${assignment.driver_name || "Unavailable"}`
+        busLabel,
+        `Driver: ${mergedAssignment.driver_name || "Unavailable"}`
     );
 
     const passStopName = document.getElementById("passStopName");
@@ -1024,7 +1262,7 @@ function applyStopDataFromPayload(stopData) {
     return true;
 }
 
-async function loadStudentBus() {
+async function loadStudentBus(forceRefresh = false) {
     const request = ++studentAssignmentRequest;
     const token = getToken();
     if (!token) {
@@ -1033,43 +1271,52 @@ async function loadStudentBus() {
     }
 
     try {
-        let data = null;
         const initialLoginData = getInitialLoginDashboard();
-        if (!window.__studentBusLoadedFromLogin && initialLoginData && initialLoginData.bus_id) {
+        if (!forceRefresh && !window.__studentBusLoadedFromLogin && initialLoginData && initialLoginData.bus_id) {
             window.__studentBusLoadedFromLogin = true;
-            data = initialLoginData;
-            if (data.stop_id && (!assignedStop || !assignedStop.stop_id)) {
-                applyStopDataFromPayload(data);
-            }
-        } else {
-            const response = await fetch(`${API_BASE}/student/my-bus`, {
-                method: "GET",
-                headers: {
-                    "Accept": "application/json",
-                    "Authorization": `Bearer ${token}`
-                }
-            });
-
-            data = await response.json();
-            if (request !== studentAssignmentRequest) return false;
-
-            if (!response.ok || !data.bus_id) {
-                console.error("[ERROR] Student bus unavailable:", data);
-                if (data?.detail === "No bus assigned to this student") {
-                    setEtaBanner("No bus assigned yet", "Contact the transport office");
-                } else {
-                    setEtaBanner("Bus unavailable", "ETA unavailable");
-                }
-                return false;
+            studentAssignment = initialLoginData;
+            window.studentAssignment = initialLoginData;
+            assignedBusId = initialLoginData.bus_id;
+            regularStudentAssignment = ((initialLoginData.is_alt_bus || initialLoginData.alternative_bus) && initialLoginData.original_bus_number)
+                ? { ...initialLoginData, bus_id: initialLoginData.original_bus_id, bus_number: initialLoginData.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
+                : initialLoginData;
+            window.regularStudentAssignment = regularStudentAssignment;
+            updateStudentDashboard(initialLoginData);
+            if (initialLoginData.stop_id || initialLoginData.needs_stop_selection) {
+                applyStopDataFromPayload(initialLoginData);
             }
         }
+
+        window.__studentBusLoadedFromLogin = true;
+        window.__studentStopLoadedFromLogin = true;
+        const response = await fetch(`${API_BASE}/student/my-bus`, {
+            method: "GET",
+            headers: {
+                "Accept": "application/json",
+                "Authorization": `Bearer ${token}`
+            }
+        });
+
+        const data = await response.json();
+        if (request !== studentAssignmentRequest) return false;
+
+        if (!response.ok || !data.bus_id) {
+            console.error("[ERROR] Student bus unavailable:", data);
+            if (data?.detail === "No bus assigned to this student") {
+                setEtaBanner("No bus assigned yet", "Contact the transport office");
+            } else {
+                setEtaBanner("Bus unavailable", "ETA unavailable");
+            }
+            return false;
+        }
+        syncCachedStudentDashboard(data, null);
 
         // The backend resolves the full effective bus, driver and route together.
         if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
             clearStudentAssignmentTracking();
         }
-        regularStudentAssignment = data.alternative_bus
-            ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number }
+        regularStudentAssignment = ((data.is_alt_bus || data.alternative_bus) && data.original_bus_number)
+            ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
             : data;
         assignedBusId = data.bus_id;
         studentAssignment = data;
@@ -1079,7 +1326,7 @@ async function loadStudentBus() {
 
         updateStudentDashboard(data);
 
-        await loadMyStop(!assignedStop);
+        await loadMyStop(!assignedStop, true);
         if (request !== studentAssignmentRequest) return false;
         await loadRouteStops();
         if (request !== studentAssignmentRequest) return false;
@@ -1167,25 +1414,23 @@ function updateMyStopLive(eta) {
     }
 }
 
-async function loadMyStop(showLoading = true) {
+async function loadMyStop(showLoading = true, forceRefresh = false) {
     const version = studentAssignmentVersion;
     const token = getToken();
     if (!token) return false;
 
-    // Use initial login stop data if already populated
-    if (assignedStop && !showLoading) {
+    if (assignedStop && window.__studentStopReconciled && !showLoading && !forceRefresh) {
         return true;
     }
 
     const initialLoginData = getInitialLoginDashboard();
-    if (!window.__studentStopLoadedFromLogin && initialLoginData && initialLoginData.stop_id) {
+    if (!forceRefresh && !window.__studentStopLoadedFromLogin && initialLoginData && (initialLoginData.stop_id || initialLoginData.needs_stop_selection)) {
         window.__studentStopLoadedFromLogin = true;
-        if (applyStopDataFromPayload(initialLoginData)) {
-            return true;
-        }
+        applyStopDataFromPayload(initialLoginData);
     }
+    if (forceRefresh) window.__studentStopLoadedFromLogin = true;
 
-    if (showLoading || !assignedStop) {
+    if ((showLoading || !assignedStop) && !initialLoginData?.stop_id) {
         setMyStopState(
             "Loading assigned stop…",
             "Loading route details…",
@@ -1222,6 +1467,8 @@ async function loadMyStop(showLoading = true) {
             return false;
         }
 
+        window.__studentStopReconciled = true;
+        syncCachedStudentDashboard(null, stopData);
         return applyStopDataFromPayload(stopData);
     } catch (error) {
         if (version !== studentAssignmentVersion) return false;
@@ -1243,25 +1490,165 @@ async function loadMyStop(showLoading = true) {
 // STUDENT DASHBOARD UI POPULATION
 // ========================================================================
 
+
+// ========================================================================
+// STUDENT PASS REAL QR GENERATOR
+// ========================================================================
+function renderStudentPassQr() {
+    const qrContainer = document.getElementById("passQrCode");
+    if (!qrContainer) return;
+
+    let roll = "";
+    if (typeof studentAssignment !== "undefined" && studentAssignment?.roll_number) {
+        roll = studentAssignment.roll_number;
+    } else if (typeof cachedStudentProfile !== "undefined" && cachedStudentProfile?.roll_number) {
+        roll = cachedStudentProfile.roll_number;
+    } else {
+        const detailsEl = document.getElementById("passStudentDetails");
+        const match = detailsEl?.textContent?.match(/Roll:\s*([A-Za-z0-9_-]+)/i);
+        if (match && match[1] && match[1] !== "Unavailable") {
+            roll = match[1];
+        }
+    }
+
+    if (!roll) {
+        try {
+            const cached = JSON.parse(localStorage.getItem("kambus_student_dashboard") || "{}");
+            roll = cached.roll_number || "";
+        } catch (_) {}
+    }
+
+    const caption = document.getElementById("passQrRollCaption");
+    if (caption) {
+        caption.textContent = roll ? `Roll: ${roll}` : "";
+    }
+
+    if (!roll) {
+        qrContainer.innerHTML = '<span class="text-xs text-slate-400 font-semibold">Profile Loading...</span>';
+        return;
+    }
+
+    if (typeof QRCode === "undefined") {
+        console.warn("[PassQR] QRCode library not loaded yet");
+        return;
+    }
+
+    qrContainer.innerHTML = "";
+    try {
+        new QRCode(qrContainer, {
+            text: String(roll).trim().toUpperCase(),
+            width: 160,
+            height: 160,
+            colorDark: "#0F172A",
+            colorLight: "#FFFFFF",
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    } catch (e) {
+        console.error("[PassQR] QR generation error:", e);
+    }
+}
+window.renderStudentPassQr = renderStudentPassQr;
+function _formatAssignmentShortDate(isoDate) {
+    if (!isoDate) return "";
+    const raw = String(isoDate).slice(0, 10);
+    const parts = raw.split("-");
+    if (parts.length !== 3) return raw;
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mIdx = Number(parts[1]) - 1;
+    const day = Number(parts[2]);
+    if (!Number.isFinite(mIdx) || mIdx < 0 || mIdx > 11 || !Number.isFinite(day)) return raw;
+    return `${day} ${months[mIdx]}`;
+}
+
+function formatStudentAssignmentBusLabel(data) {
+    const d = data || {};
+    const busNum = d.bus_number || "Unavailable";
+    const orig = d.original_bus_number;
+    const hasDistinctOrig = Boolean(orig && String(orig) !== String(busNum));
+    const aType = d.assignment_type || "normal";
+    const isAlt = typeof d.is_alt_bus === "boolean"
+        ? d.is_alt_bus
+        : (typeof d.alternative_bus === "boolean"
+            ? d.alternative_bus
+            : (aType === "missed_bus" || aType === "breakdown" || aType === "admin_change" || (aType === "temporary" && (hasDistinctOrig || orig == null))));
+
+    if (aType === "temporary") {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        const endIso = d.end_date || d.temporary_end_date;
+        const tillPart = endIso ? ` · till ${_formatAssignmentShortDate(endIso)}` : "";
+        return isAlt ? `Alt Bus ${busNum}${origPart}${tillPart}` : `Bus ${busNum}${tillPart}`;
+    }
+    if (aType === "missed_bus") {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        return `Alt Bus ${busNum} · Today only${origPart}`;
+    }
+    if (aType === "admin_change") {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        const tillPart = d.end_date ? ` · till ${_formatAssignmentShortDate(d.end_date)}` : "";
+        return isAlt ? `Alt Bus ${busNum}${origPart}${tillPart}` : `Bus ${busNum}${origPart}${tillPart}`;
+    }
+    if (aType === "breakdown") {
+        if (orig) {
+            return `Alt Bus ${busNum} · Original: ${orig} (Bus ${orig} breakdown)`;
+        }
+        return `Alt Bus ${busNum} (Breakdown)`;
+    }
+    if (aType === "permanent") {
+        const notePart = hasDistinctOrig ? ` · Changed from ${orig}` : "";
+        return `Bus ${busNum}${notePart}`;
+    }
+    if (isAlt) {
+        const origPart = hasDistinctOrig ? ` · Original: ${orig}` : "";
+        return `Alt Bus ${busNum}${origPart}`;
+    }
+    return `Bus ${busNum}`;
+}
+
+function formatProfileBusDisplay(profile) {
+    if (!profile || typeof profile !== "object") return "Unassigned";
+    const homeBus = profile.home_bus_number || profile.original_bus_number || profile.bus_number;
+    const currentBus = profile.current_bus_number || profile.bus_number;
+    const aType = profile.assignment_type || "normal";
+    const isAlt = typeof profile.is_alt_bus === "boolean"
+        ? profile.is_alt_bus
+        : (typeof profile.alternative_bus === "boolean"
+            ? profile.alternative_bus
+            : (aType !== "normal" && aType !== "permanent" && Boolean(homeBus && currentBus && String(homeBus) !== String(currentBus))));
+    if (!homeBus && !currentBus) return "Unassigned";
+    if (isAlt && homeBus && currentBus) {
+        return `Home bus: ${homeBus} / Current bus: ${currentBus} (Alt)`;
+    }
+    if (aType === "permanent") {
+        return formatStudentAssignmentBusLabel({
+            ...profile,
+            bus_number: currentBus || profile.bus_number,
+            original_bus_number: profile.original_bus_number || profile.home_bus_number,
+        });
+    }
+    return `Home bus: ${homeBus || currentBus}`;
+}
+
 function updateStudentDashboard(data) {
+    const aType = data.assignment_type || "normal";
+    const isAltBanner = typeof data.is_alt_bus === "boolean"
+        ? data.is_alt_bus
+        : (typeof data.alternative_bus === "boolean"
+            ? data.alternative_bus
+            : (aType === "temporary" || aType === "missed_bus" || aType === "admin_change" || aType === "breakdown"));
+    const busLabel = formatStudentAssignmentBusLabel(data);
     const busRoute = document.getElementById("studentBusRoute");
     if (busRoute) {
-        const prefix = data.alternative_bus ? "Alternative Bus" : "Bus";
-        busRoute.textContent = `${prefix} ${data.bus_number || "Unavailable"} • ${data.route_name || "Route unavailable"}`;
+        busRoute.textContent = `${busLabel} • ${data.route_name || "Route unavailable"}`;
     }
 
     const driverName = document.getElementById("driverName");
     if (driverName) {
-        driverName.textContent = data.alternative_bus
-            ? (data.driver_name || "Alternative driver")
-            : (data.driver_name || "Driver unavailable");
+        driverName.textContent = data.driver_name || (isAltBanner ? "Alternative driver" : "Driver unavailable");
     }
 
     const driverDetails = document.getElementById("driverDetails");
     if (driverDetails) {
-        driverDetails.textContent = data.alternative_bus
-            ? "Temporary alternative bus"
-            : (data.registration_number || "Assigned bus");
+        driverDetails.textContent = data.registration_number || "Assigned bus";
     }
 
     const phone = document.getElementById("driverPhoneLink");
@@ -1283,7 +1670,11 @@ function updateStudentDashboard(data) {
 
     const passBus = document.getElementById("passBusNumber");
     if (passBus) {
-        passBus.textContent = data.bus_number || "Unavailable";
+        passBus.textContent = data.bus_number ? formatStudentAssignmentBusLabel(data) : "Unavailable";
+    }
+
+    if (typeof renderStudentPassQr === "function") {
+        renderStudentPassQr();
     }
 
     window.updateDrawerHeader?.();
@@ -1365,6 +1756,7 @@ async function startLiveTracking() {
 }
 
 function checkDriverComplaintPoll() {
+    if (travelStatusKnown && !studentTravellingToday) return;
     checkActiveDriverAlerts();
 }
 
@@ -1403,7 +1795,10 @@ async function loadTravelStatus() {
 
         travelStatusKnown = true;
         studentTravellingToday = data.status !== "not_travelling";
-        updateTravelStatusUI(data.status);
+        if (typeof window !== "undefined") {
+            window.currentTravelStatusData = data;
+        }
+        updateTravelStatusUI(data);
     } catch (error) {
         console.error("[ERROR] Failed to load travel status from API:", error);
         travelStatusKnown = false;
@@ -1490,22 +1885,55 @@ function protectWaitRequestFunctions() {
 // TRAVEL STATUS UI
 // ========================================================================
 
-function updateTravelStatusUI(status) {
+function updateTravelStatusUI(travelData) {
     const btn = document.getElementById("btnNotTravelling");
     const icon = document.getElementById("btnIcon");
     const text = document.getElementById("btnText");
 
     if (!btn || !icon || !text) return;
 
-    if (status === "not_travelling") {
+    const status = typeof travelData === "string" ? travelData : travelData?.status;
+    const isNotTravelling = status === "not_travelling";
+
+    const complaintBtn = document.getElementById("driverComplaintButton");
+    if (complaintBtn) {
+        if (isNotTravelling) {
+            complaintBtn.classList.add("opacity-50");
+            complaintBtn.title = "You are not travelling today";
+        } else {
+            complaintBtn.classList.remove("opacity-50");
+            complaintBtn.title = "Report driver";
+        }
+    }
+
+    if (isNotTravelling) {
         studentTravellingToday = false;
         travelStatusKnown = true;
+        closeDriverComplaintAlert();
+        pendingDriverComplaintPolls = [];
+        window.pendingDriverComplaintPolls = [];
+        updateDriverPollsBadge(0);
 
-        btn.disabled = true;
-        btn.className = "py-2.5 px-3 bg-danger/10 border border-danger/20 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5";
+        // Button remains clickable so clicking it opens the modal where the student can see their active dates and click "Resume Travelling"
+        btn.disabled = false;
+        btn.className = "py-2.5 px-3 bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors cursor-pointer";
         icon.className = "w-3.5 h-3.5 text-danger shrink-0";
         icon.innerHTML = '<use href="icons.svg#icon-check"/>';
-        text.innerText = "Status: Skipped Today";
+
+        let label = "Skipped Today";
+        if (typeof travelData === "object" && travelData !== null) {
+            const sDate = travelData.start_date || travelData.date;
+            const eDate = travelData.end_date || travelData.date;
+            if (sDate && eDate && sDate !== eDate) {
+                const parts = eDate.split("-");
+                if (parts.length === 3) {
+                    label = `Skipped til ${parts[1]}/${parts[2]}`;
+                } else {
+                    label = `Skipped til ${eDate}`;
+                }
+            }
+        }
+        text.innerText = label;
 
         updateWaitRequestButton();
 
@@ -1535,6 +1963,121 @@ let driverComplaintSubmitting = false;
 let notificationSocket = null;
 let wsReconnectTimer = null;
 let processedNotificationIds = new Set();
+let pendingDriverComplaintPolls = [];
+const DISMISSED_POLLS_KEY = "kambus_dismissed_polls";
+const POLL_DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+function getDismissedPollsMap() {
+    try {
+        if (typeof localStorage === "undefined") return {};
+        const raw = localStorage.getItem(DISMISSED_POLLS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === "object") ? parsed : {};
+    } catch (e) {
+        console.warn("Failed to read dismissed polls from localStorage:", e);
+        return {};
+    }
+}
+
+function saveDismissedPollsMap(map) {
+    try {
+        if (typeof localStorage !== "undefined") {
+            localStorage.setItem(DISMISSED_POLLS_KEY, JSON.stringify(map));
+        }
+    } catch (e) {
+        console.warn("Failed to save dismissed polls to localStorage:", e);
+    }
+}
+
+function getDismissedEntryTimestamp(entry) {
+    if (typeof entry === "number") return entry;
+    if (entry && typeof entry.timestamp === "number") return entry.timestamp;
+    if (entry && typeof entry.dismissed_at === "number") return entry.dismissed_at;
+    if (entry && typeof entry.timestamp === "string") return Number(entry.timestamp);
+    return null;
+}
+
+const dismissedPollIds = {
+    has(id) {
+        if (id === null || id === undefined) return false;
+        const key = String(id);
+        const map = getDismissedPollsMap();
+        const entry = map[key];
+        if (!entry) return false;
+        const ts = getDismissedEntryTimestamp(entry);
+        if (!ts) return false;
+        const now = Date.now();
+        if ((now - ts) < POLL_DISMISS_COOLDOWN_MS) {
+            return true;
+        }
+        // 24 hours have passed since its timestamp:
+        // treat as not dismissed (eligible to pop up again) & prune expired entry
+        delete map[key];
+        saveDismissedPollsMap(map);
+        return false;
+    },
+    add(id) {
+        if (id === null || id === undefined) return this;
+        const key = String(id);
+        const map = getDismissedPollsMap();
+        map[key] = { id: id, timestamp: Date.now() };
+        saveDismissedPollsMap(map);
+        return this;
+    },
+    delete(id) {
+        if (id === null || id === undefined) return false;
+        const key = String(id);
+        const map = getDismissedPollsMap();
+        if (map[key]) {
+            delete map[key];
+            saveDismissedPollsMap(map);
+            return true;
+        }
+        return false;
+    },
+    clear() {
+        saveDismissedPollsMap({});
+    },
+    get size() {
+        const map = getDismissedPollsMap();
+        const now = Date.now();
+        let count = 0;
+        for (const k in map) {
+            const ts = getDismissedEntryTimestamp(map[k]);
+            if (ts && (now - ts) < POLL_DISMISS_COOLDOWN_MS) count++;
+        }
+        return count;
+    }
+};
+const sessionDismissedPollIds = dismissedPollIds; // Alias for backward compatibility
+window.pendingDriverComplaintPolls = pendingDriverComplaintPolls;
+window.dismissedPollIds = dismissedPollIds;
+window.sessionDismissedPollIds = sessionDismissedPollIds;
+window.DISMISSED_POLLS_KEY = DISMISSED_POLLS_KEY;
+window.POLL_DISMISS_COOLDOWN_MS = POLL_DISMISS_COOLDOWN_MS;
+
+function isPollDismissedThisSession(pollData) {
+    if (!pollData) return false;
+    const notifId = Number(pollData.notificationId || pollData.id);
+    if (notifId && dismissedPollIds.has(notifId)) return true;
+
+    let payload = pollData.payload || pollData.data || {};
+    if (typeof payload === "string") {
+        try { payload = JSON.parse(payload || "{}"); } catch (_) { payload = {}; }
+    }
+    const complaintId = Number(
+        pollData.complaintId ||
+        pollData.complaint_id ||
+        pollData.verification_id ||
+        (payload && (payload.complaint_id || payload.verification_id))
+    );
+    if (complaintId && (dismissedPollIds.has(complaintId) || dismissedPollIds.has(`c_${complaintId}`))) {
+        return true;
+    }
+    return false;
+}
+window.isPollDismissedThisSession = isPollDismissedThisSession;
 
 function formatComplaintReason(reason, description, message) {
     const labels = {
@@ -1569,10 +2112,163 @@ function formatComplaintReason(reason, description, message) {
     return labels[reason] || labels[description] || description || reason || "Other Issue";
 }
 
-function showDriverComplaintAlert(pollData) {
-    if (!pollData) return;
+function formatComplaintDateTime(pollData) {
+    if (!pollData) return "";
+    if (pollData.incident_time && pollData.incident_date) {
+        return `Around ${pollData.incident_time} on ${pollData.incident_date}`;
+    }
+    const rawDt = pollData.created_at || pollData.trip_time || pollData.time;
+    if (rawDt) {
+        try {
+            const d = new Date(rawDt);
+            if (!isNaN(d.getTime())) {
+                const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                const dateStr = d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+                return `Around ${timeStr} on ${dateStr}`;
+            }
+        } catch (_) {}
+    }
+    return "";
+}
 
-    const complaintId = Number(pollData.complaintId || pollData.complaint_id || pollData.verification_id);
+function updateComplaintMoreIndicator(remainingCount) {
+    const indicator = document.getElementById("complaintMorePollsIndicator");
+    const textEl = document.getElementById("complaintMorePollsText");
+    if (!indicator || !textEl) return;
+    if (remainingCount > 0) {
+        textEl.textContent = `+${remainingCount} more — check Driver Polls`;
+        indicator.classList.remove("hidden");
+    } else {
+        indicator.classList.add("hidden");
+    }
+}
+
+function closeDriverComplaintAlert() {
+    if (activeDriverComplaintPoll) {
+        const notifId = Number(activeDriverComplaintPoll.notificationId);
+        const complaintId = Number(activeDriverComplaintPoll.complaintId);
+        if (notifId) dismissedPollIds.add(notifId);
+        if (complaintId) {
+            dismissedPollIds.add(complaintId);
+            dismissedPollIds.add(`c_${complaintId}`);
+        }
+    }
+    const alert = document.getElementById("driverComplaintAlert");
+    if (alert) alert.classList.remove("show");
+    activeDriverComplaintPoll = null;
+    window.activeDriverComplaintPoll = null;
+    // NOTE: Does NOT mark as read or remove from pendingDriverComplaintPolls!
+    // The poll remains answerable from the Driver Polls drawer until answered.
+}
+window.closeDriverComplaintAlert = closeDriverComplaintAlert;
+
+function updateDriverPollsBadge(count) {
+    const badge = document.getElementById("drawerDriverPollsBadge");
+    if (!badge) return;
+    if (count > 0) {
+        badge.textContent = count > 99 ? "99+" : String(count);
+        badge.classList.remove("hidden");
+    } else {
+        badge.textContent = "0";
+        badge.classList.add("hidden");
+    }
+}
+window.updateDriverPollsBadge = updateDriverPollsBadge;
+
+function getPollUniqueKey(p) {
+    if (!p) return null;
+    const nId = Number(p.id || p.notificationId);
+    if (nId) return `notif_${nId}`;
+    let rawPayload = p.payload || p.data || {};
+    let parsedPayload = rawPayload;
+    if (typeof rawPayload === "string") {
+        try { parsedPayload = JSON.parse(rawPayload || "{}"); } catch (_) { parsedPayload = {}; }
+    }
+    const cId = Number(
+        (parsedPayload && (parsedPayload.complaint_id || parsedPayload.verification_id)) ||
+        p.complaint_id || p.verification_id
+    );
+    if (cId) return `complaint_${cId}`;
+    return null;
+}
+
+function syncPendingComplaintPolls(incomingPolls) {
+    if (!Array.isArray(incomingPolls)) return;
+    if (travelStatusKnown && !studentTravellingToday) {
+        pendingDriverComplaintPolls = [];
+        window.pendingDriverComplaintPolls = [];
+        updateDriverPollsBadge(0);
+        return;
+    }
+    const map = new Map();
+    for (const poll of pendingDriverComplaintPolls) {
+        const notifId = Number(poll.id || poll.notificationId);
+        if (notifId && processedNotificationIds.has(notifId)) continue;
+        const key = getPollUniqueKey(poll);
+        if (key) map.set(key, poll);
+    }
+    for (const poll of incomingPolls) {
+        const notifId = Number(poll.id || poll.notificationId);
+        if (notifId && processedNotificationIds.has(notifId)) continue;
+        const key = getPollUniqueKey(poll);
+        if (key && !map.has(key)) {
+            map.set(key, poll);
+        }
+    }
+    pendingDriverComplaintPolls = Array.from(map.values());
+    window.pendingDriverComplaintPolls = pendingDriverComplaintPolls;
+    updateDriverPollsBadge(pendingDriverComplaintPolls.length);
+}
+window.syncPendingComplaintPolls = syncPendingComplaintPolls;
+
+function triggerDriverComplaintPollDisplay(pollItem, remainingCount = 0) {
+    if (!pollItem) return;
+    let payload = {};
+    const rawPayload = pollItem.payload || pollItem.data || {};
+    try {
+        payload = typeof rawPayload === "string" ? JSON.parse(rawPayload || "{}") : (rawPayload || {});
+    } catch (_) {}
+
+    const complaintId = Number(
+        payload.complaint_id || payload.verification_id ||
+        pollItem.complaint_id || pollItem.verification_id || pollItem.reference_id
+    );
+    if (!complaintId) return;
+
+    showDriverComplaintAlert({
+        notificationId: Number(pollItem.id || pollItem.notificationId) || null,
+        complaintId: complaintId,
+        reason: payload.reason || payload.category || pollItem.reason || pollItem.category || "other",
+        description: payload.description || payload.complaint_text || pollItem.description || pollItem.complaint_text || null,
+        complaint_text: payload.complaint_text || null,
+        driver_name: payload.driver_name || pollItem.driver_name || null,
+        bus: payload.bus || payload.bus_number || pollItem.bus || pollItem.bus_number || null,
+        message: pollItem.message || payload.message || null,
+        busId: payload.bus_id || pollItem.bus_id,
+        incident_time: payload.incident_time || pollItem.incident_time || null,
+        incident_date: payload.incident_date || pollItem.incident_date || null,
+        created_at: payload.created_at || pollItem.created_at || null,
+        trip_time: payload.trip_time || pollItem.trip_time || null
+    }, remainingCount);
+}
+window.triggerDriverComplaintPollDisplay = triggerDriverComplaintPollDisplay;
+
+function showDriverComplaintAlert(pollData, remainingCount = 0, force = false) {
+    if (!pollData) return;
+    if (travelStatusKnown && !studentTravellingToday) return;
+
+    let payload = pollData.payload || pollData.data || {};
+    if (typeof payload === "string") {
+        try { payload = JSON.parse(payload || "{}"); } catch (_) { payload = {}; }
+    }
+
+    const complaintId = Number(
+        pollData.complaintId ||
+        pollData.complaint_id ||
+        pollData.verification_id ||
+        payload.complaint_id ||
+        payload.verification_id
+    );
     if (!complaintId) return;
 
     if (activeDriverComplaintPoll && activeDriverComplaintPoll.complaintId === complaintId) {
@@ -1583,21 +2279,51 @@ function showDriverComplaintAlert(pollData) {
         return;
     }
 
-    const driverName = pollData.driver_name || pollData.driverName || "Assigned Driver";
+    const isForced = force || pollData.force === true;
+    if (!isForced && isPollDismissedThisSession(pollData)) {
+        return;
+    }
+
+    if (isForced) {
+        const notifId = Number(pollData.notificationId || pollData.id);
+        if (notifId) dismissedPollIds.delete(notifId);
+        if (complaintId) {
+            dismissedPollIds.delete(complaintId);
+            dismissedPollIds.delete(`c_${complaintId}`);
+        }
+    }
+
+    let driverName = pollData.driver_name || pollData.driverName || "Assigned Driver";
+    if (typeof driverName === "string" && (
+        driverName === "Driver #None" ||
+        driverName === "Driver #null" ||
+        driverName === "Driver #undefined" ||
+        driverName.trim() === "Driver #" ||
+        driverName.trim() === "None" ||
+        driverName.trim() === "null"
+    )) {
+        driverName = "Assigned Driver";
+    }
     const busNumber = pollData.bus || pollData.bus_number || pollData.busNumber || (pollData.busId || pollData.bus_id ? `Bus #${pollData.busId || pollData.bus_id}` : "Assigned Bus");
     const rawReason = pollData.reason || pollData.category || "other";
     const rawDescription = pollData.description || pollData.complaint_text || pollData.complaintText || null;
 
+    const resolvedNotifId = Number(pollData.notificationId || pollData.id) || null;
     activeDriverComplaintPoll = {
-        notificationId: pollData.notificationId,
+        notificationId: resolvedNotifId,
         complaintId: complaintId,
         reason: rawReason,
         description: rawDescription,
         message: pollData.message || null,
         busId: pollData.busId || pollData.bus_id,
         driverName: driverName,
-        busNumber: busNumber
+        busNumber: busNumber,
+        incident_time: pollData.incident_time || null,
+        incident_date: pollData.incident_date || null,
+        created_at: pollData.created_at || null,
+        trip_time: pollData.trip_time || null
     };
+    window.activeDriverComplaintPoll = activeDriverComplaintPoll;
 
     let displayText = formatComplaintReason(rawReason, rawDescription, pollData.message);
     if (!displayText || displayText.trim() === "" || displayText.trim() === "--" || (!rawDescription && (rawReason === "other" || !pollData.reason))) {
@@ -1619,6 +2345,13 @@ function showDriverComplaintAlert(pollData) {
         busElement.textContent = busNumber;
     }
 
+    // Incident Time row
+    const timeElement = document.getElementById("complaintIncidentTime");
+    const formattedTime = formatComplaintDateTime(pollData);
+    if (timeElement) {
+        timeElement.textContent = formattedTime || "--";
+    }
+
     const detailsElement = document.getElementById("complaintDetails");
     if (detailsElement) {
         const knownKeys = ["driver_not_on_time", "over_speeding_rash_driving", "improper_behaviour", "foul_language", "other"];
@@ -1635,6 +2368,10 @@ function showDriverComplaintAlert(pollData) {
         }
     }
 
+    // Remaining polls indicator ("+X more — check Driver Polls")
+    const count = typeof remainingCount === "number" ? remainingCount : (pollData.remainingCount || 0);
+    updateComplaintMoreIndicator(count);
+
     const yesButton = document.getElementById("complaintYesBtn");
     const noButton = document.getElementById("complaintNoBtn");
     if (yesButton) yesButton.disabled = false;
@@ -1645,8 +2382,10 @@ function showDriverComplaintAlert(pollData) {
         alert.classList.add("show");
     }
 }
+window.showDriverComplaintAlert = showDriverComplaintAlert;
 
 function initNotificationWebSocket() {
+    if (window.__kambusSigningOut) return;
     const token = getToken();
     if (!token) return;
 
@@ -1658,7 +2397,7 @@ function initNotificationWebSocket() {
         notificationSocket = new WebSocket(`${WS_BASE}/ws/notifications?token=${encodeURIComponent(token)}`);
 
         notificationSocket.onopen = () => {
-if (wsReconnectTimer) {
+            if (wsReconnectTimer) {
                 clearTimeout(wsReconnectTimer);
                 wsReconnectTimer = null;
             }
@@ -1668,10 +2407,94 @@ if (wsReconnectTimer) {
             try {
                 if (event.data === "pong") return;
                 const data = JSON.parse(event.data);
-                if (data.type === "alternative_bus_allotted") {
+
+                // Admin force-terminated student session
+                if (data.type === "session_terminated") {
+                    if (typeof KambusNotify !== "undefined") {
+                        KambusNotify.notify({
+                            type: "warning",
+                            title: data.title || "Session Terminated",
+                            message: data.message || "Your session was ended. Please log in again."
+                        });
+                    }
+                    setTimeout(() => {
+                        executeStudentLogout({ skipBackend: true, reason: "session_terminated" });
+                    }, 600);
+                    return;
+                }
+
+                if (data.type === "entitlements_updated") {
+                    loadCampusEntitlements();
+                    return;
+                }
+                if (data.type === "bus_assignment_updated" || data.type === "bus_changed" || data.type === "alternative_bus_allotted") {
                     clearStudentAssignmentTracking();
-                    loadStudentBus();
+                    let wsNotifLabel = null;
+                    if (data.bus_id || data.bus_number) {
+                        const isAlt = typeof data.is_alt_bus === "boolean"
+                            ? data.is_alt_bus
+                            : (typeof data.alternative_bus === "boolean"
+                                ? data.alternative_bus
+                                : (data.type === "alternative_bus_allotted"));
+                        const aType = data.assignment_type || (data.type === "alternative_bus_allotted" ? "missed_bus" : "normal");
+                        const keepOrig = isAlt || aType === "permanent";
+                        const sameBusAsBefore = Number(data.bus_id) === Number(studentAssignment?.bus_id);
+                        const effectivePayload = {
+                            ...(studentAssignment || {}),
+                            bus_id: data.bus_id ?? studentAssignment?.bus_id,
+                            bus_number: data.bus_number ?? studentAssignment?.bus_number,
+                            route_id: data.route_id ?? studentAssignment?.route_id,
+                            route_name: data.route_name ?? studentAssignment?.route_name,
+                            driver_name: data.driver?.name ?? data.driver_name ?? studentAssignment?.driver_name,
+                            driver_phone: data.driver?.phone ?? data.driver_phone ?? studentAssignment?.driver_phone,
+                            registration_number: data.registration_number ?? (sameBusAsBefore ? studentAssignment?.registration_number : null),
+                            is_alt_bus: isAlt,
+                            alternative_bus: isAlt,
+                            assignment_type: aType,
+                            start_date: data.start_date ?? null,
+                            end_date: data.end_date ?? null,
+                            admin_change_id: aType === "admin_change" ? (studentAssignment?.admin_change_id ?? data.admin_change_id ?? null) : null,
+                            original_bus_id: keepOrig ? (data.original_bus_id ?? studentAssignment?.original_bus_id ?? null) : null,
+                            original_bus_number: keepOrig ? (data.original_bus_number ?? studentAssignment?.original_bus_number ?? null) : null,
+                            reallocation_type: aType === "breakdown" ? "breakdown" : null,
+                            breakdown_reassignment: aType === "breakdown" ? (data.breakdown_reassignment ?? studentAssignment?.breakdown_reassignment ?? null) : null,
+                        };
+                        studentAssignment = effectivePayload;
+                        window.studentAssignment = effectivePayload;
+                        assignedBusId = effectivePayload.bus_id;
+                        syncCachedStudentDashboard(effectivePayload, null);
+                        updateStudentDashboard(effectivePayload);
+                        wsNotifLabel = formatStudentAssignmentBusLabel(effectivePayload);
+                    }
+                    if (data.incident_resolved && typeof hideAlertBanner === "function") {
+                        hideAlertBanner("sos");
+                    }
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
+                    if (data.title || data.message || wsNotifLabel) {
+                        if (typeof KambusNotify !== "undefined") {
+                            KambusNotify.notify({
+                                type: "info",
+                                title: data.title || "Bus Changed",
+                                message: data.message ? (wsNotifLabel ? `${wsNotifLabel} — ${data.message}` : data.message) : wsNotifLabel
+                            });
+                        }
+                    }
+                    return;
+                }
+                if (data.type === "announcement" && (data.bus_change_id || data.template_type === "bus_change" || data.bus_id)) {
+                    clearStudentAssignmentTracking();
+                    scheduleWsBusRefresh();
+                    window.KambusNotificationCenter?.refresh();
+                    if (data.title || data.message) {
+                        if (typeof KambusNotify !== "undefined") {
+                            KambusNotify.notify({
+                                type: "info",
+                                title: data.title || "Bus Replacement",
+                                message: data.message
+                            });
+                        }
+                    }
                     return;
                 }
 
@@ -1708,6 +2531,7 @@ if (typeof KambusNotify !== "undefined") {
                         });
                     }
                     showStudentSosAlert(data.message, data);
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
                     return;
                 }
@@ -1738,11 +2562,11 @@ if (typeof KambusNotify !== "undefined") {
                     }
                     if (data.type === "trip_ended") {
                         busTripActive = false;
-                        dismissAllAlertBanners();
+                        dismissAllAlertBanners({ keepBreakdown: true });
                         removeBusMarker();
                         setEtaBanner("Trip ended", "Bus is not travelling");
                     }
-                    loadStudentBus();
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
                     return;
                 }
@@ -1762,23 +2586,30 @@ if (typeof KambusNotify !== "undefined") {
 
                 // 5. DRIVER COMPLAINT POLL
                 if (data.type === "driver_complaint_poll") {
-                    const rawPayload = data.payload || data.data || {};
-                    const payload = typeof rawPayload === "string" ? JSON.parse(rawPayload || "{}") : rawPayload;
-                    const complaintId = payload.complaint_id || payload.verification_id || data.complaint_id || data.verification_id;
+                    if (travelStatusKnown && !studentTravellingToday) return;
+                    const notifId = Number(data.id || data.notificationId);
+                    if (notifId && processedNotificationIds.has(notifId)) return;
 
-                    if (complaintId) {
-                        showDriverComplaintAlert({
-                            notificationId: data.id,
-                            complaintId: complaintId,
-                            reason: payload.reason || payload.category || data.reason || data.category || "other",
-                            description: payload.description || payload.complaint_text || data.description || data.complaint_text || null,
-                            complaint_text: payload.complaint_text || data.complaint_text || null,
-                            driver_name: payload.driver_name || data.driver_name || null,
-                            bus: payload.bus || payload.bus_number || data.bus || data.bus_number || null,
-                            message: data.message || payload.message || null,
-                            busId: payload.bus_id || data.bus_id
-                        });
+                    syncPendingComplaintPolls([data]);
+
+                    // If already dismissed this session, keep in pending list & drawer but do NOT re-trigger popup
+                    if (isPollDismissedThisSession(data)) {
+                        return;
                     }
+
+                    // If a poll is already actively displayed, do not stack or replace it!
+                    if (activeDriverComplaintPoll) {
+                        updateComplaintMoreIndicator(Math.max(0, pendingDriverComplaintPolls.length - 1));
+                        const pollsModal = document.getElementById("driverPollsModal");
+                        if (pollsModal && !pollsModal.classList.contains("hidden")) {
+                            renderDriverPollsList();
+                        }
+                        return;
+                    }
+
+                    // Surface only this single poll
+                    const remaining = Math.max(0, pendingDriverComplaintPolls.length - 1);
+                    triggerDriverComplaintPollDisplay(data, remaining);
                     return;
                 }
 
@@ -1799,7 +2630,8 @@ if (typeof KambusNotify !== "undefined") {
         };
 
         notificationSocket.onclose = () => {
-notificationSocket = null;
+            notificationSocket = null;
+            if (window.__kambusSigningOut) return;
             if (!wsReconnectTimer) {
                 wsReconnectTimer = setTimeout(initNotificationWebSocket, 4000);
             }
@@ -1883,6 +2715,16 @@ function alertFromNotification(n) {
     };
 }
 
+function isBreakdownSosNotification(n) {
+    if (!n || n.type !== "emergency_sos") return false;
+    const p = (n.payload && typeof n.payload === "object") ? n.payload : ((n.data && typeof n.data === "object") ? n.data : {});
+    if (p.is_breakdown === true || p.incident_id != null) return true;
+    if (studentAssignment?.assignment_type === "breakdown" && /breakdown/i.test(String(n.message || n.incident || ""))) {
+        return true;
+    }
+    return false;
+}
+
 function showAlertBanner(kind, alertData) {
     const cfg = ALERT_BANNERS[kind];
     const banner = document.getElementById(cfg.bannerId);
@@ -1893,6 +2735,11 @@ function showAlertBanner(kind, alertData) {
     if (alertData?.message) text.textContent = alertData.message;
     if (alertData?.id !== null && alertData?.id !== undefined && alertData.id !== "") {
         banner.dataset.notificationId = String(alertData.id);
+    }
+    if (alertData?.isBreakdown) {
+        banner.dataset.isBreakdown = "true";
+    } else {
+        delete banner.dataset.isBreakdown;
     }
     if (banner.classList.contains("hidden")) {
         banner.dataset.shownAt = String(Date.now());
@@ -1907,6 +2754,7 @@ function hideAlertBanner(kind) {
     banner.classList.add("hidden");
     delete banner.dataset.notificationId;
     delete banner.dataset.shownAt;
+    delete banner.dataset.isBreakdown;
 }
 
 async function markNotificationRead(notificationId) {
@@ -1936,11 +2784,13 @@ function dismissAlertBanner(kind) {
 }
 window.dismissAlertBanner = dismissAlertBanner;
 
-/** Called when the trip ends: clear both banners and make sure they stay cleared. */
-function dismissAllAlertBanners() {
+/** Called when the trip ends: clear non-breakdown banners while preserving unresolved breakdown alerts. */
+function dismissAllAlertBanners(opts = {}) {
     Object.keys(ALERT_BANNERS).forEach(kind => {
         const banner = document.getElementById(ALERT_BANNERS[kind].bannerId);
-        if (banner && !banner.classList.contains("hidden")) dismissAlertBanner(kind);
+        if (!banner || banner.classList.contains("hidden")) return;
+        if (opts.keepBreakdown && banner.dataset.isBreakdown === "true") return;
+        dismissAlertBanner(kind);
     });
 }
 
@@ -1953,7 +2803,8 @@ function hideAlertBannerIfStale(kind) {
 }
 
 function showStudentSosAlert(message, meta = {}) {
-    showAlertBanner("sos", { id: meta.id ?? meta.notification_id ?? null, message });
+    const isBreakdown = Boolean(meta?.is_breakdown || meta?.incident_id != null || meta?.payload?.is_breakdown || meta?.payload?.incident_id != null);
+    showAlertBanner("sos", { id: meta.id ?? meta.notification_id ?? null, message, isBreakdown });
 }
 
 function showStudentDetourAlert(message, delayMinutes, meta = {}) {
@@ -1965,12 +2816,17 @@ function syncAlertBanners(notifications) {
     const sources = [["sos", "emergency_sos"], ["detour", "detour_alert"]];
 
     sources.forEach(([kind, type]) => {
-        const match = tripAllowsAlerts
-            ? notifications
-                .filter(n => n.type === type && !n.is_read)
-                .map(alertFromNotification)
-                .find(a => isAlertFresh(a.createdAt) && !isAlertDismissed(kind, a))
-            : null;
+        const candidates = (notifications || []).filter(n => n.type === type && !n.is_read);
+        let match = null;
+        for (const n of candidates) {
+            const isBreakdown = kind === "sos" && isBreakdownSosNotification(n);
+            if (!isBreakdown && !tripAllowsAlerts) continue;
+            const alertObj = { ...alertFromNotification(n), isBreakdown };
+            if (!isBreakdown && !isAlertFresh(alertObj.createdAt)) continue;
+            if (isAlertDismissed(kind, alertObj)) continue;
+            match = alertObj;
+            break;
+        }
 
         if (match) showAlertBanner(kind, match);
         else hideAlertBannerIfStale(kind);
@@ -1980,6 +2836,14 @@ function syncAlertBanners(notifications) {
 async function checkActiveDriverAlerts() {
     const token = getToken();
     if (!token) return;
+
+    if (travelStatusKnown && !studentTravellingToday) {
+        pendingDriverComplaintPolls = [];
+        window.pendingDriverComplaintPolls = [];
+        updateDriverPollsBadge(0);
+        if (activeDriverComplaintPoll) closeDriverComplaintAlert();
+        return;
+    }
 
     try {
         const response = await fetch(`${API_BASE}/notifications?limit=20`, {
@@ -1998,34 +2862,21 @@ async function checkActiveDriverAlerts() {
         // hide again once the server stops reporting them.
         syncAlertBanners(notifications);
 
-        // Check driver complaint poll
-        const pollNotification = notifications.find(
-            n => n.type === "driver_complaint_poll" && !n.is_read
+        // Check driver complaint polls (deduplicate and sync)
+        const unreadComplaintPolls = notifications.filter(
+            n => n.type === "driver_complaint_poll" && !n.is_read && !processedNotificationIds.has(Number(n.id))
         );
+        syncPendingComplaintPolls(unreadComplaintPolls);
 
-        if (pollNotification && !activeDriverComplaintPoll) {
-            let payload = {};
-            const rawPayload = pollNotification.payload || pollNotification.data || {};
-            try {
-                payload = typeof rawPayload === "string"
-                    ? JSON.parse(rawPayload || "{}")
-                    : (rawPayload || {});
-            } catch (e) {}
-
-            const complaintId = payload.complaint_id || payload.verification_id || pollNotification.complaint_id || pollNotification.reference_id;
-            if (complaintId) {
-                showDriverComplaintAlert({
-                    notificationId: pollNotification.id,
-                    complaintId: complaintId,
-                    reason: payload.reason || payload.category || pollNotification.reason || "other",
-                    description: payload.description || payload.complaint_text || pollNotification.description || null,
-                    complaint_text: payload.complaint_text || null,
-                    driver_name: payload.driver_name || null,
-                    bus: payload.bus || payload.bus_number || null,
-                    message: pollNotification.message || null,
-                    busId: payload.bus_id || pollNotification.bus_id
-                });
+        // Surface only ONE poll at a time if not currently showing one
+        if (!activeDriverComplaintPoll && pendingDriverComplaintPolls.length > 0) {
+            const candidate = pendingDriverComplaintPolls.find(p => !isPollDismissedThisSession(p));
+            if (candidate) {
+                const remaining = Math.max(0, pendingDriverComplaintPolls.length - 1);
+                triggerDriverComplaintPollDisplay(candidate, remaining);
             }
+        } else if (activeDriverComplaintPoll) {
+            updateComplaintMoreIndicator(Math.max(0, pendingDriverComplaintPolls.length - 1));
         }
     } catch (error) {
         console.warn("Active alerts check error:", error);
@@ -2092,6 +2943,11 @@ async function answerDriverComplaintPoll(answer) {
                 const alertEl = document.getElementById("driverComplaintAlert");
                 if (alertEl) alertEl.classList.remove("show");
                 activeDriverComplaintPoll = null;
+                pendingDriverComplaintPolls = pendingDriverComplaintPolls.filter(p => {
+                    const nId = Number(p.id || p.notificationId);
+                    return !currentPoll.notificationId || nId !== currentPoll.notificationId;
+                });
+                updateDriverPollsBadge(pendingDriverComplaintPolls.length);
                 return;
             }
             throw new Error(data.detail || "Failed to submit response");
@@ -2118,6 +2974,36 @@ async function answerDriverComplaintPoll(answer) {
 
         activeDriverComplaintPoll = null;
 
+        if (currentPoll.notificationId) dismissedPollIds.delete(currentPoll.notificationId);
+        if (currentPoll.complaintId) {
+            dismissedPollIds.delete(currentPoll.complaintId);
+            dismissedPollIds.delete(`c_${currentPoll.complaintId}`);
+        }
+
+        // Remove from pendingDriverComplaintPolls and update badge
+        pendingDriverComplaintPolls = pendingDriverComplaintPolls.filter(p => {
+            const nId = Number(p.id || p.notificationId);
+            const rawP = p.payload || p.data || {};
+            let parsed = rawP;
+            if (typeof rawP === "string") {
+                try { parsed = JSON.parse(rawP || "{}"); } catch (_) { parsed = {}; }
+            }
+            const cId = Number(parsed.complaint_id || parsed.verification_id || p.complaint_id || p.verification_id);
+            if (currentPoll.notificationId && nId === currentPoll.notificationId) return false;
+            if (currentPoll.complaintId && cId === currentPoll.complaintId) return false;
+            return true;
+        });
+        updateDriverPollsBadge(pendingDriverComplaintPolls.length);
+
+        // If drawer modal happens to be open, re-render its list
+        const pollsModal = document.getElementById("driverPollsModal");
+        if (pollsModal && !pollsModal.classList.contains("hidden")) {
+            renderDriverPollsList();
+        }
+
+        // NOTE: We do NOT automatically trigger the next pending poll popup here.
+        // The student can review any remaining polls at their own pace via "Driver Polls" drawer.
+
         if (typeof KambusNotify !== "undefined") {
             KambusNotify.notify({
                 type: "success",
@@ -2141,6 +3027,252 @@ async function answerDriverComplaintPoll(answer) {
     }
 }
 window.answerDriverComplaintPoll = answerDriverComplaintPoll;
+
+// ========================================================================
+// DRIVER POLLS DRAWER LIST VIEW
+// ========================================================================
+
+function openDriverPollsModal() {
+    const modal = document.getElementById("driverPollsModal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    renderDriverPollsList();
+}
+window.openDriverPollsModal = openDriverPollsModal;
+
+function closeDriverPollsModal() {
+    const modal = document.getElementById("driverPollsModal");
+    if (modal) {
+        modal.classList.add("hidden");
+    }
+}
+window.closeDriverPollsModal = closeDriverPollsModal;
+
+function renderDriverPollsList() {
+    const container = document.getElementById("driverPollsBody");
+    if (!container) return;
+
+    if (!pendingDriverComplaintPolls || pendingDriverComplaintPolls.length === 0) {
+        container.innerHTML = `
+            <div style="padding: 40px 20px; text-align: center;">
+                <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #f0fdf4; border: 1.5px solid #bbf7d0; display: flex; align-items: center; justify-content: center; color: #16a34a;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 24px; height: 24px;"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">All Caught Up!</p>
+                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #64748b; line-height: 1.4;">No pending corroboration polls at this time.</p>
+            </div>
+        `;
+        return;
+    }
+
+    const cardsHtml = pendingDriverComplaintPolls.map((poll, index) => {
+        let payload = {};
+        const rawPayload = poll.payload || poll.data || {};
+        try {
+            payload = typeof rawPayload === "string" ? JSON.parse(rawPayload || "{}") : (rawPayload || {});
+        } catch (_) {}
+
+        const complaintId = Number(
+            payload.complaint_id || payload.verification_id ||
+            poll.complaint_id || poll.verification_id || poll.reference_id
+        );
+        const notificationId = Number(poll.id || poll.notificationId) || 0;
+        let driverName = payload.driver_name || poll.driver_name || "Assigned Driver";
+        if (typeof driverName === "string" && (
+            driverName === "Driver #None" ||
+            driverName === "Driver #null" ||
+            driverName === "Driver #undefined" ||
+            driverName.trim() === "Driver #" ||
+            driverName.trim() === "None" ||
+            driverName.trim() === "null"
+        )) {
+            driverName = "Assigned Driver";
+        }
+        const busNumber = payload.bus || payload.bus_number || poll.bus || poll.bus_number || (payload.bus_id ? `Bus #${payload.bus_id}` : "Assigned Bus");
+        const rawReason = payload.reason || payload.category || poll.reason || "other";
+        const rawDescription = payload.description || payload.complaint_text || poll.description || null;
+        const displayText = formatComplaintReason(rawReason, rawDescription, poll.message);
+        const formattedTime = formatComplaintDateTime({ ...payload, ...poll });
+
+        const safeDriverName = (typeof escapeHtml === "function") ? escapeHtml(driverName) : driverName;
+        const safeBusNumber = (typeof escapeHtml === "function") ? escapeHtml(busNumber) : busNumber;
+        const safeDisplayText = (typeof escapeHtml === "function") ? escapeHtml(displayText) : displayText;
+        const safeTime = (typeof escapeHtml === "function") ? escapeHtml(formattedTime) : formattedTime;
+
+        const timeRowHtml = formattedTime ? `
+            <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
+                <span style="font-size: 11px; font-weight: 800; color: #0f172a;">${safeTime}</span>
+            </div>
+        ` : '';
+
+        const descHtml = (rawDescription && rawDescription.trim() && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
+            ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${(typeof escapeHtml === "function") ? escapeHtml(rawDescription.trim()) : rawDescription.trim()}</p>`
+            : '';
+
+        return `
+            <div id="driverPollCard_${complaintId}_${notificationId}" style="background: #ffffff; border-radius: 14px; border: 1.5px solid #e2e8f0; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: all .2s ease;">
+                ${timeRowHtml}
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Driver</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
+                    </div>
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase;">Bus</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
+                    </div>
+                </div>
+
+                <div style="border-radius: 10px; border: 1.5px solid #fde68a; background: #fffbeb; padding: 8px 12px;">
+                    <p style="margin: 0 0 2px; font-size: 9px; font-weight: 700; color: #92400e; text-transform: uppercase;">Reported Issue</p>
+                    <p style="margin: 0; font-size: 12px; font-weight: 800; color: #78350f;">${safeDisplayText}</p>
+                    ${descHtml}
+                </div>
+
+                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #0f172a; text-align: center;">Have you faced the same problem?</p>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <button type="button"
+                        style="padding: 10px 0; border: none; border-radius: 10px; background: #be123c; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(190,18,60,0.25); transition: opacity .15s ease;"
+                        onclick="answerDriverPollFromList(${complaintId}, ${notificationId}, 'yes', this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;"><polyline points="20 6 9 17 4 12"/></svg>
+                        Yes
+                    </button>
+                    <button type="button"
+                        style="padding: 10px 0; border: none; border-radius: 10px; background: #173541; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(23,53,65,0.20); transition: opacity .15s ease;"
+                        onclick="answerDriverPollFromList(${complaintId}, ${notificationId}, 'no', this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        No
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    container.innerHTML = cardsHtml;
+}
+window.renderDriverPollsList = renderDriverPollsList;
+
+async function answerDriverPollFromList(complaintId, notificationId, answer, buttonElement) {
+    if (!complaintId) return;
+
+    const token = getToken();
+    if (!token) {
+        if (typeof KambusNotify !== "undefined") {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Session expired",
+                message: "Please login again."
+            });
+        }
+        return;
+    }
+
+    const card = document.getElementById(`driverPollCard_${complaintId}_${notificationId}`);
+    if (card) {
+        card.querySelectorAll("button").forEach(btn => btn.disabled = true);
+        if (buttonElement) buttonElement.textContent = "Submitting...";
+    }
+
+    try {
+        const response = await fetch(`${API_BASE}/student/driver-complaint/verify`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                complaint_id: complaintId,
+                response: answer
+            })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok && response.status !== 403) {
+            throw new Error(data.detail || "Failed to submit response");
+        }
+
+        if (notificationId) {
+            processedNotificationIds.add(notificationId);
+            try {
+                await fetch(`${API_BASE}/notifications/${notificationId}/read`, {
+                    method: "PATCH",
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+            } catch (err) {
+                console.warn("Mark notification read error:", err);
+            }
+        }
+
+        if (notificationId) dismissedPollIds.delete(notificationId);
+        if (complaintId) {
+            dismissedPollIds.delete(complaintId);
+            dismissedPollIds.delete(`c_${complaintId}`);
+        }
+
+        // Remove from pendingDriverComplaintPolls
+        pendingDriverComplaintPolls = pendingDriverComplaintPolls.filter(p => {
+            const nId = Number(p.id || p.notificationId);
+            const rawP = p.payload || p.data || {};
+            let parsed = rawP;
+            if (typeof rawP === "string") {
+                try { parsed = JSON.parse(rawP || "{}"); } catch (_) { parsed = {}; }
+            }
+            const cId = Number(parsed.complaint_id || parsed.verification_id || p.complaint_id || p.verification_id);
+            if (notificationId && nId === notificationId) return false;
+            if (complaintId && cId === complaintId) return false;
+            return true;
+        });
+        updateDriverPollsBadge(pendingDriverComplaintPolls.length);
+
+        // If the single alert popup happens to be open for this complaint, close it
+        if (activeDriverComplaintPoll && (activeDriverComplaintPoll.complaintId === complaintId || activeDriverComplaintPoll.notificationId === notificationId)) {
+            const alert = document.getElementById("driverComplaintAlert");
+            if (alert) alert.classList.remove("show");
+            activeDriverComplaintPoll = null;
+        }
+
+        // Animate card removal
+        if (card) {
+            card.style.opacity = "0";
+            card.style.transform = "scale(0.95)";
+            setTimeout(() => {
+                if (card.parentNode) card.parentNode.removeChild(card);
+                if (pendingDriverComplaintPolls.length === 0) {
+                    renderDriverPollsList();
+                }
+            }, 200);
+        } else {
+            renderDriverPollsList();
+        }
+
+        if (typeof KambusNotify !== "undefined") {
+            KambusNotify.notify({
+                type: "success",
+                title: "Response submitted",
+                message: "Thank you for helping verify this report."
+            });
+        }
+    } catch (error) {
+        console.error("List poll submit failed:", error);
+        if (card) {
+            card.querySelectorAll("button").forEach(btn => btn.disabled = false);
+            if (buttonElement) buttonElement.textContent = answer === 'yes' ? 'Yes' : 'No';
+        }
+        if (typeof KambusNotify !== "undefined") {
+            KambusNotify.notify({
+                type: "error",
+                title: "Unable to submit",
+                message: error.message || "Please try again."
+            });
+        }
+    }
+}
+window.answerDriverPollFromList = answerDriverPollFromList;
 
 // ========================================================================
 // DRIVER COMPLAINT MODAL HANDLERS
@@ -2171,6 +3303,20 @@ function updateComplaintAudienceVisibility(genderRestriction = null) {
 window.updateComplaintAudienceVisibility = updateComplaintAudienceVisibility;
 
 function openDriverComplaintModal() {
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        } else if (typeof showToast === "function") {
+            showToast("warning", "Not Travelling", "You are not travelling today.");
+        } else {
+            alert("You are not travelling today.");
+        }
+        return;
+    }
     const modal = document.getElementById("driverComplaintModal");
     if (!modal) return;
 
@@ -2240,6 +3386,63 @@ function resetDriverComplaintModal() {
     });
 }
 
+let allBusPeers = [];
+
+if (typeof escapeHtml !== "function") {
+    var escapeHtml = function(str) {
+        if (str == null) return "";
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    };
+}
+
+function formatPeerPrivacyName(rawName, rollNumber) {
+    const roll = (rollNumber !== null && rollNumber !== undefined && String(rollNumber).trim())
+        ? String(rollNumber).trim()
+        : "No roll";
+    const name = (rawName || "").trim();
+    if (!name) {
+        return `Student (${roll})`;
+    }
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) {
+        return `${parts[0]} (${roll})`;
+    }
+    const firstName = parts[0];
+    const lastWord = parts[parts.length - 1];
+    const lastInitial = lastWord.charAt(0).toUpperCase();
+    return `${firstName} ${lastInitial}. (${roll})`;
+}
+window.formatPeerPrivacyName = formatPeerPrivacyName;
+
+function renderComplaintTargetStudents(peers, audience) {
+    const select = document.getElementById("complaintTargetStudentSelect");
+    if (!select) return;
+
+    let filtered = peers || [];
+    const aud = (audience || "").toLowerCase();
+    if (aud === "girls") {
+        filtered = filtered.filter(p => !p.gender || p.gender.toLowerCase() === "female");
+    } else if (aud === "boys") {
+        filtered = filtered.filter(p => !p.gender || p.gender.toLowerCase() === "male");
+    }
+
+    const currentVal = select.value;
+    select.innerHTML = `<option value="">-- Select student on your bus --</option>` +
+        filtered.map(p => `<option value="${p.student_id}">${escapeHtml(formatPeerPrivacyName(p.name, p.roll_number))}</option>`).join("");
+    if (currentVal && filtered.some(p => String(p.student_id) === String(currentVal))) {
+        select.value = currentVal;
+    }
+}
+window.renderComplaintTargetStudents = renderComplaintTargetStudents;
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { formatPeerPrivacyName, renderComplaintTargetStudents, escapeHtml };
+}
+
 let complaintTargetType = "driver";
 
 window.setComplaintTargetType = async function(type) {
@@ -2296,32 +3499,48 @@ window.setComplaintTargetType = async function(type) {
 
         updateComplaintAudienceVisibility();
 
-        const select = document.getElementById("complaintTargetStudentSelect");
-        if (select && select.options.length <= 1) {
-            const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
-            if (token) {
-                try {
-                    const res = await fetch(`${API_BASE}/student/bus-peers`, {
-                        headers: { "Authorization": `Bearer ${token}` }
-                    });
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.gender_restriction) {
-                            updateComplaintAudienceVisibility(data.gender_restriction);
-                        }
-                        const peers = data.peers || [];
-                        select.innerHTML = `<option value="">-- Select student on your bus --</option>` +
-                            peers.map(p => `<option value="${p.student_id}">${escapeHtml(p.name)} (${escapeHtml(p.roll_number || 'No roll')})</option>`).join("");
+        const audienceSelect = document.getElementById("studentComplaintAudienceSelect");
+        if (audienceSelect && !audienceSelect.dataset.peerFilterBound) {
+            audienceSelect.dataset.peerFilterBound = "true";
+            audienceSelect.addEventListener("change", () => {
+                renderComplaintTargetStudents(allBusPeers, audienceSelect.value);
+            });
+        }
+
+        const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+        if (token) {
+            try {
+                const res = await fetch(`${API_BASE}/student/bus-peers`, {
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.gender_restriction) {
+                        updateComplaintAudienceVisibility(data.gender_restriction);
                     }
-                } catch (e) {
-                    console.error("Failed to load bus peers:", e);
+                    allBusPeers = data.peers || [];
+                    window.allBusPeers = allBusPeers;
+                    renderComplaintTargetStudents(allBusPeers, audienceSelect ? audienceSelect.value : "both");
                 }
+            } catch (e) {
+                console.error("Failed to load bus peers:", e);
             }
         }
     }
 };
 
 window.submitStudentComplaint = async function() {
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        }
+        return;
+    }
+
     const studentSelect = document.getElementById("complaintTargetStudentSelect");
     const reasonSelect = document.getElementById("studentComplaintReasonSelect");
     const audienceSelect = document.getElementById("studentComplaintAudienceSelect");
@@ -2433,6 +3652,17 @@ window.cancelOtherComplaint = cancelOtherComplaint;
 async function submitDriverComplaint(reason) {
     if (driverComplaintSubmitting) return;
 
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        }
+        return;
+    }
+
     const token = getToken();
     if (!token) {
         if (typeof KambusNotify !== "undefined") {
@@ -2499,6 +3729,17 @@ window.submitDriverComplaint = submitDriverComplaint;
 
 async function submitOtherDriverComplaint() {
     if (driverComplaintSubmitting) return;
+
+    if (travelStatusKnown && !studentTravellingToday) {
+        if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
+            KambusNotify.notify({
+                type: "warning",
+                title: "Not Travelling",
+                message: "You are not travelling today."
+            });
+        }
+        return;
+    }
 
     const textarea = document.getElementById("driverComplaintOtherText");
     const errorElement = document.getElementById("driverComplaintOtherError");
@@ -2606,7 +3847,7 @@ function updateMissedBusButtonUI() {
     if (activeAlternativeAllotment?.active) {
         button.classList.add("hidden");
         if (subtitle) {
-            subtitle.textContent = `Alternative bus allotted: ${activeAlternativeAllotment.alternative_bus_number || "—"} • ${activeAlternativeAllotment.stop_name || "your stop"}`;
+            subtitle.textContent = `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} allotted • ${activeAlternativeAllotment.stop_name || "your stop"}`;
             subtitle.classList.remove("hidden");
         }
         return;
@@ -2665,7 +3906,7 @@ async function requestAlternativeBus() {
 
     if (activeAlternativeAllotment?.active) {
         closeMissedBusModal();
-        featureNotify("info", "Alternative bus already active", `Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} is already assigned for this journey.`);
+        featureNotify("info", "Alt Bus already active", `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} is already assigned for this journey.`);
         return;
     }
 
@@ -2738,6 +3979,13 @@ function formatDateForInput(date) {
 // ========================================================================
 
 let campusEntitlements = null;
+try {
+    const cached = localStorage.getItem("kambus_campus_entitlements");
+    if (cached) {
+        campusEntitlements = JSON.parse(cached);
+        window.campusEntitlements = campusEntitlements;
+    }
+} catch (e) {}
 
 async function loadCampusEntitlements() {
     const token = getToken();
@@ -2752,6 +4000,9 @@ async function loadCampusEntitlements() {
         if (response.ok) {
             campusEntitlements = await response.json();
             window.campusEntitlements = campusEntitlements;
+            try {
+                localStorage.setItem("kambus_campus_entitlements", JSON.stringify(campusEntitlements));
+            } catch (err) {}
             applyStudentFeatureGating();
         }
     } catch (e) {
@@ -2761,7 +4012,9 @@ async function loadCampusEntitlements() {
 
 function hasEntitlement(featureName) {
     if (!campusEntitlements || !Array.isArray(campusEntitlements.features)) {
-        return true; // default open while loading
+        // Safe default: basic features are allowed while loading; top/premium are locked until confirmed
+        const basicAllowed = ["live_gps_tracking", "push_notifications", "peer_corroborated_driver_complaints"];
+        return basicAllowed.includes(featureName);
     }
     return campusEntitlements.features.includes(featureName);
 }
@@ -2782,37 +4035,59 @@ function showPlanUpgradePrompt(featureName, requiredTier, benefitDescription) {
 
 function applyStudentFeatureGating() {
     const btnWait = document.getElementById("btnWaitRequest");
-    if (btnWait && !hasEntitlement("wait_request")) {
-        btnWait.classList.add("plan-gated-feature");
-        if (!btnWait.querySelector(".plan-gate-badge")) {
-            const badge = document.createElement("span");
-            badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
-            badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
-            btnWait.appendChild(badge);
+    if (btnWait) {
+        if (!hasEntitlement("wait_request")) {
+            btnWait.classList.add("plan-gated-feature");
+            if (!btnWait.querySelector(".plan-gate-badge")) {
+                const badge = document.createElement("span");
+                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
+                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
+                btnWait.appendChild(badge);
+            }
+        } else {
+            btnWait.classList.remove("plan-gated-feature");
+            btnWait.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
         }
     }
 
     const btnTemp = document.getElementById("btnTemporaryStop");
-    if (btnTemp && !hasEntitlement("temporary_stop_change")) {
-        btnTemp.classList.add("plan-gated-feature");
-        if (!btnTemp.querySelector(".plan-gate-badge")) {
-            const badge = document.createElement("span");
-            badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
-            badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
-            btnTemp.appendChild(badge);
+    if (btnTemp) {
+        if (!hasEntitlement("temporary_stop_change")) {
+            btnTemp.classList.add("plan-gated-feature");
+            if (!btnTemp.querySelector(".plan-gate-badge")) {
+                const badge = document.createElement("span");
+                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
+                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
+                btnTemp.appendChild(badge);
+            }
+        } else {
+            btnTemp.classList.remove("plan-gated-feature");
+            btnTemp.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
         }
     }
 
-    const btnMsg = document.querySelector(`[onclick*="openMessageAdminModal"]`);
-    if (btnMsg && !hasEntitlement("student_to_admin_query")) {
-        btnMsg.classList.add("plan-gated-feature");
-        if (!btnMsg.querySelector(".plan-gate-badge")) {
-            const badge = document.createElement("span");
-            badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto inline-flex items-center gap-0.5";
-            badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Premium`;
-            btnMsg.appendChild(badge);
+    const btnMsg = document.getElementById("drawerRequestAdmin") || document.querySelector(`[onclick*="openMessageAdminModal"]`);
+    if (btnMsg) {
+        if (!hasEntitlement("student_to_admin_query")) {
+            btnMsg.classList.add("plan-gated-feature");
+            if (!btnMsg.querySelector(".plan-gate-badge")) {
+                const badge = document.createElement("span");
+                badge.className = "plan-gate-badge text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
+                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Premium`;
+                const arrow = btnMsg.querySelector(".drawer-item-arrow");
+                if (arrow) {
+                    btnMsg.insertBefore(badge, arrow);
+                } else {
+                    btnMsg.appendChild(badge);
+                }
+            }
+        } else {
+            btnMsg.classList.remove("plan-gated-feature");
+            btnMsg.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
         }
     }
+
+
 }
 
 window.hasEntitlement = hasEntitlement;
@@ -2825,6 +4100,7 @@ window.applyStudentFeatureGating = applyStudentFeatureGating;
 // ========================================================================
 
 document.addEventListener("DOMContentLoaded", () => {
+    if (!checkStudentAuth()) return;
     loadCampusEntitlements();
     // 0. Pre-hydrate personalized dashboard directly from login response
     const initialLoginData = getInitialLoginDashboard();
@@ -2892,8 +4168,24 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("temporaryPinLongitude")?.addEventListener("input", () => { resetTemporaryStopRouteCheck(); selectTemporaryPickup(); });
     initNotificationWebSocket();    
     checkActiveDriverAlerts();
-    setInterval(checkActiveDriverAlerts, 10000);
+    driverAlertsInterval = setInterval(checkActiveDriverAlerts, 10000);
     protectWaitRequestFunctions();
+
+    // Live Entitlements & Bus Assignment auto-refresh on foreground / interval (fast live-refresh path)
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            loadCampusEntitlements();
+            loadStudentBus();
+        }
+    });
+    window.addEventListener("focus", () => {
+        loadCampusEntitlements();
+        loadStudentBus();
+    });
+    entitlementsInterval = setInterval(() => {
+        loadCampusEntitlements();
+        loadStudentBus();
+    }, 60000);
 });
 
 // Window resize & orientation change handlers to ensure map renders smoothly
@@ -2913,6 +4205,89 @@ window.addEventListener("orientationchange", () => {
 // ========================================================================
 // MESSAGE ADMIN HANDLERS
 // ========================================================================
+// MESSAGE ADMIN HANDLERS (BIDIRECTIONAL CHAT)
+// ========================================================================
+async function loadAdminMessageHistory() {
+    const historyContainer = document.getElementById("adminMessageHistory");
+    if (!historyContainer) return;
+
+    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    if (!token) {
+        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Please log in to view conversation.</div>`;
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_BASE}/student/messages`, {
+            headers: {
+                "Authorization": `Bearer ${token}`
+            }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to load messages");
+
+        const messages = Array.isArray(data.messages) ? data.messages : [];
+        if (messages.length === 0) {
+            historyContainer.innerHTML = `
+                <div class="py-8 text-center text-xs text-slate-400 space-y-1">
+                    <div class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-slate-500 mb-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                    </div>
+                    <p class="font-semibold text-slate-600">No previous messages</p>
+                    <p class="text-[11px] text-slate-400">Type a query below to message the transport desk directly.</p>
+                </div>
+            `;
+            return;
+        }
+
+        historyContainer.innerHTML = messages.map(m => {
+            const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const replyTimeStr = m.replied_at ? new Date(m.replied_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const isBus = m.category === "bus-related";
+
+            return `
+                <div class="space-y-1.5 text-xs">
+                    <!-- Student message bubble -->
+                    <div class="flex flex-col items-end">
+                        <div class="bg-[#17333f] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
+                            <div class="flex items-center justify-between gap-2 text-[10px] text-teal-300">
+                                <span class="font-bold uppercase tracking-wider">${isBus ? 'Bus Query' : 'General'}</span>
+                                <span>${timeStr}</span>
+                            </div>
+                            <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.message) : m.message}</p>
+                        </div>
+                    </div>
+
+                    <!-- Admin reply or waiting status -->
+                    ${m.reply ? `
+                        <div class="flex flex-col items-start pl-1">
+                            <div class="bg-teal-50 border border-teal-200/80 text-teal-950 p-3 rounded-2xl rounded-tl-none max-w-[85%] shadow-sm space-y-1">
+                                <div class="flex items-center gap-1.5 text-[10px] text-teal-700 font-bold">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
+                                    <span>${m.admin_name || 'Transport Admin'}</span>
+                                    ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${replyTimeStr}</span>` : ''}
+                                </div>
+                                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.reply) : m.reply}</p>
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="flex items-center justify-end pr-2 text-[10px] text-slate-400 gap-1">
+                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                            <span>Waiting for admin response...</span>
+                        </div>
+                    `}
+                </div>
+            `;
+        }).join("");
+
+        // Scroll to bottom
+        historyContainer.scrollTop = historyContainer.scrollHeight;
+    } catch (e) {
+        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${e.message}</div>`;
+    }
+}
+window.loadAdminMessageHistory = loadAdminMessageHistory;
+
 window.openMessageAdminModal = function() {
     if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("student_to_admin_query")) {
         window.showPlanUpgradePrompt("Message Admin", "Premium", "Direct inquiry channel with campus transport administrators.");
@@ -2930,7 +4305,8 @@ window.openMessageAdminModal = function() {
         submitBtn.textContent = "Send Message";
     }
     modal.classList.remove("hidden");
-    setTimeout(() => textarea?.focus(), 50);
+    loadAdminMessageHistory();
+    setTimeout(() => textarea?.focus(), 100);
 };
 
 window.closeMessageAdminModal = function() {
@@ -2979,15 +4355,16 @@ window.submitMessageToAdmin = async function() {
         });
         const data = await res.json();
         if (res.ok && data.success) {
+            if (textarea) textarea.value = "";
             if (successEl) {
+                successEl.textContent = "Message sent to admin!";
                 successEl.classList.remove("hidden");
+                setTimeout(() => successEl.classList.add("hidden"), 3000);
             }
             if (typeof showToast === "function") {
                 showToast("success", "Message Sent", "Your message was sent to the transport admin.");
             }
-            setTimeout(() => {
-                window.closeMessageAdminModal();
-            }, 1000);
+            await loadAdminMessageHistory();
         } else {
             throw new Error(data.detail || "Failed to send message.");
         }
@@ -3013,7 +4390,7 @@ window.updateDrawerHeader = function() {
     const busStopEl = document.getElementById("drawerBusStop");
     const passName = document.getElementById("passStudentName");
     const passBus = document.getElementById("passBusNumber");
-    const passStop = document.getElementById("passPickupPoint");
+    const passStop = document.getElementById("passStopName") || document.getElementById("passPickupPoint");
 
     // Student Name
     let sName = (typeof studentAssignment !== "undefined" && studentAssignment?.student_name) ||
@@ -3022,12 +4399,19 @@ window.updateDrawerHeader = function() {
                 "Student";
     if (nameEl) nameEl.textContent = sName;
 
-    // Bus Number
-    let bNum = (typeof studentAssignment !== "undefined" && studentAssignment?.bus_number) ||
-               (typeof regularStudentAssignment !== "undefined" && regularStudentAssignment?.bus_number) ||
-               (passBus && passBus.textContent && passBus.textContent !== "Loading..." ? passBus.textContent : null) ||
-               (typeof assignedBusNumber !== "undefined" ? assignedBusNumber : null) ||
-               "--";
+    // Bus Label (single shared label path)
+    let busDisplay = null;
+    if (typeof studentAssignment !== "undefined" && studentAssignment?.bus_number) {
+        busDisplay = formatStudentAssignmentBusLabel(studentAssignment);
+    } else if (typeof regularStudentAssignment !== "undefined" && regularStudentAssignment?.bus_number) {
+        busDisplay = formatStudentAssignmentBusLabel(regularStudentAssignment);
+    } else if (passBus && passBus.textContent && passBus.textContent !== "Loading..." && passBus.textContent !== "--") {
+        busDisplay = passBus.textContent;
+    } else if (typeof assignedBusNumber !== "undefined" && assignedBusNumber) {
+        busDisplay = `Bus ${assignedBusNumber}`;
+    } else {
+        busDisplay = "Bus --";
+    }
 
     // Stop Name
     let sStop = (typeof assignedStop !== "undefined" && assignedStop?.name) ||
@@ -3036,7 +4420,7 @@ window.updateDrawerHeader = function() {
                 "--";
 
     if (busStopEl) {
-        busStopEl.textContent = `Bus ${bNum} • ${sStop}`;
+        busStopEl.textContent = `${busDisplay} • ${sStop}`;
     }
 };
 
@@ -3053,6 +4437,7 @@ window.openStudentMenuDrawer = function() {
     if (!drawer || !panel) return;
 
     window.updateDrawerHeader();
+    updateDriverPollsBadge(pendingDriverComplaintPolls.length);
 
     drawer.classList.remove("hidden");
     // Force DOM reflow so transition starts reliably
@@ -3095,15 +4480,24 @@ window.openLogoutConfirmModal = function() {
 window.closeLogoutConfirmModal = function() {
     const modal = document.getElementById("logoutConfirmModal");
     if (modal) modal.classList.add("hidden");
+    const btn = document.getElementById("confirmLogoutBtn") || (modal && modal.querySelector("button[onclick*='handleStudentLogout']"));
+    if (btn && !window.__kambusSigningOut) {
+        btn.disabled = false;
+        btn.style.opacity = "";
+        btn.style.cursor = "";
+        btn.textContent = "Log Out";
+    }
 };
 
-window.handleStudentLogout = function() {
-    window.__kambusSigningOut = true;
-    localStorage.removeItem("kambus_token");
-    localStorage.removeItem("kambus_role");
-    localStorage.removeItem("kambus_user_id");
-    localStorage.removeItem("kambus_student_dashboard");
-    window.location.replace("index.html");
+window.handleStudentLogout = async function() {
+    const btn = document.getElementById("confirmLogoutBtn") || document.querySelector("#logoutConfirmModal button[onclick*='handleStudentLogout']");
+    if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = "0.7";
+        btn.style.cursor = "not-allowed";
+        btn.textContent = "Logging out...";
+    }
+    await executeStudentLogout({ skipBackend: false, reason: "user_initiated" });
 };
 
 // ========================================================================
@@ -3158,8 +4552,12 @@ window.openStudentProfileModal = async function() {
         if (passInput) passInput.value = "";
 
         if (rollBadge) rollBadge.textContent = profile.roll_number || "--";
-        if (busDisplay) busDisplay.textContent = profile.bus_number ? `Bus ${profile.bus_number}` : "Unassigned";
-        if (stopDisplay) stopDisplay.textContent = profile.stop_name || "Unassigned";
+        if (busDisplay) busDisplay.textContent = formatProfileBusDisplay(profile);
+        if (stopDisplay) {
+            stopDisplay.textContent = profile.needs_stop_selection
+                ? `${profile.home_stop_name ? `Home: ${profile.home_stop_name} · ` : ""}Select stop on current bus`
+                : (profile.stop_name || "Unassigned");
+        }
 
         // Update drawer name if matching
         window.updateDrawerHeader?.();
@@ -3268,9 +4666,612 @@ window.submitStudentProfile = async function(event) {
 // ========================================================================
 
 let permAllBuses = [];
+let permMyBusStops = [];
+let permStopPickerMap = null;
+let permPickupMarker = null;
+let permStopRouteMarkers = [];
+let permRoutePolyline = null;
+let permStopDirection = "morning";
+let permStopInputMode = "pin";
+let permRouteView = "my";
+let permHeadingUp = false;
+
+const permStopDrafts = {
+    morning: { mode: "pin", latitude: null, longitude: null, address: null, stopId: null, routeCheck: null, candidateBusId: null },
+    evening: { mode: "pin", latitude: null, longitude: null, address: null, stopId: null, routeCheck: null, candidateBusId: null }
+};
+
+function hasPermCoordinates(lat, lng) {
+    return lat != null && lng != null && String(lat).trim() !== "" && String(lng).trim() !== "" &&
+        Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) &&
+        Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180;
+}
+
+function permDirectionColor() {
+    return permStopDirection === "evening" ? "#dc2626" : "#16a34a";
+}
+
+function permStopInputFromDraft(direction) {
+    const draft = permStopDrafts[direction];
+    if (!draft) return null;
+    if (draft.mode === "registered" && draft.stopId) {
+        return { stop_id: Number(draft.stopId) };
+    }
+    if (hasPermCoordinates(draft.latitude, draft.longitude)) {
+        return {
+            latitude: Number(draft.latitude),
+            longitude: Number(draft.longitude),
+            address: draft.address || `Stop (${Number(draft.latitude).toFixed(4)}, ${Number(draft.longitude).toFixed(4)})`
+        };
+    }
+    return null;
+}
+
+function getPermCurrentRequestInput() {
+    const draft = permStopDrafts[permStopDirection];
+    if (draft.mode === "registered") {
+        const stopId = document.getElementById("permRegisteredStop")?.value || draft.stopId;
+        return stopId ? { stop_id: Number(stopId) } : null;
+    }
+    const lat = document.getElementById("permPinLatitude")?.value ?? draft.latitude;
+    const lng = document.getElementById("permPinLongitude")?.value ?? draft.longitude;
+    return hasPermCoordinates(lat, lng) ? { latitude: Number(lat), longitude: Number(lng), address: draft.address || undefined } : null;
+}
+
+function savePermStopDraft() {
+    const draft = permStopDrafts[permStopDirection];
+    draft.mode = permStopInputMode;
+    if (permStopInputMode === "registered") {
+        const select = document.getElementById("permRegisteredStop");
+        draft.stopId = select?.value ? Number(select.value) : null;
+        draft.address = select?.options[select.selectedIndex]?.text || null;
+    } else {
+        const lat = document.getElementById("permPinLatitude")?.value;
+        const lng = document.getElementById("permPinLongitude")?.value;
+        if (hasPermCoordinates(lat, lng)) {
+            draft.latitude = Number(lat);
+            draft.longitude = Number(lng);
+        }
+    }
+}
+
+function renderPermDirectionSummary() {
+    const morningEl = document.getElementById("permMorningSummary");
+    const eveningEl = document.getElementById("permEveningSummary");
+    const morningDraft = permStopDrafts.morning;
+    const eveningDraft = permStopDrafts.evening;
+
+    if (morningEl) {
+        if (morningDraft.stopId || hasPermCoordinates(morningDraft.latitude, morningDraft.longitude)) {
+            morningEl.textContent = morningDraft.address || (morningDraft.stopId ? `Stop #${morningDraft.stopId}` : `${Number(morningDraft.latitude).toFixed(4)}, ${Number(morningDraft.longitude).toFixed(4)}`);
+            morningEl.className = "text-emerald-700 font-bold";
+        } else {
+            morningEl.textContent = "Not selected";
+            morningEl.className = "";
+        }
+    }
+    if (eveningEl) {
+        if (eveningDraft.stopId || hasPermCoordinates(eveningDraft.latitude, eveningDraft.longitude)) {
+            eveningEl.textContent = eveningDraft.address || (eveningDraft.stopId ? `Stop #${eveningDraft.stopId}` : `${Number(eveningDraft.latitude).toFixed(4)}, ${Number(eveningDraft.longitude).toFixed(4)}`);
+            eveningEl.className = "text-rose-700 font-bold";
+        } else {
+            eveningEl.textContent = "Not selected";
+            eveningEl.className = "";
+        }
+    }
+}
+
+function updatePermSubmitState() {
+    const submitBtn = document.getElementById("btnSubmitPermStop");
+    if (!submitBtn) return;
+    const morningInput = permStopInputFromDraft("morning");
+    const eveningInput = permStopInputFromDraft("evening");
+    const morningOk = !morningInput || !!permStopDrafts.morning.routeCheck;
+    const eveningOk = !eveningInput || !!permStopDrafts.evening.routeCheck;
+    const hasAtLeastOne = !!(morningInput || eveningInput);
+
+    if (hasAtLeastOne && morningOk && eveningOk) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove("opacity-50", "cursor-not-allowed");
+        submitBtn.innerHTML = `<span>Submit Request</span>`;
+    } else {
+        submitBtn.disabled = true;
+        submitBtn.classList.add("opacity-50", "cursor-not-allowed");
+        submitBtn.innerHTML = `<span>Check Location First</span>`;
+    }
+}
+
+window.loadPermanentStopStatus = async function() {
+    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    if (!token) return null;
+
+    const statusCard = document.getElementById("permRequestStatusCard");
+    const submitBtn = document.getElementById("btnSubmitPermStop");
+
+    try {
+        const res = await fetch(`${API_BASE}/student/permanent-stop-change`, {
+            headers: {
+                "Accept": "application/json",
+                "Authorization": `Bearer ${token}`
+            }
+        });
+        if (!res.ok) {
+            if (statusCard) statusCard.classList.add("hidden");
+            return null;
+        }
+
+        const data = await res.json();
+        if (!statusCard) return data;
+
+        if (data.has_request) {
+            statusCard.classList.remove("hidden");
+
+            let stopDisplay = `<strong>${data.desired_stop_name || ('Stop #' + data.desired_stop_id)}</strong>`;
+            if (data.morning_stop_name || data.evening_stop_name) {
+                const parts = [];
+                if (data.morning_stop_name) parts.push(`Morning: <strong>${data.morning_stop_name}</strong>`);
+                if (data.evening_stop_name) parts.push(`Evening: <strong>${data.evening_stop_name}</strong>`);
+                stopDisplay = parts.join(" | ");
+            }
+            if (data.selected_latitude && data.selected_longitude) {
+                stopDisplay += ` <span class="text-[11px] text-slate-500 font-mono">(📍 ${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
+            }
+
+            if (data.status === "pending_admin_approval" || data.is_pending) {
+                statusCard.className = "p-3.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 mb-3 text-xs";
+                statusCard.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-amber-200 text-amber-900">
+                            Pending Admin Approval
+                        </span>
+                        <span class="text-[11px] text-amber-700 font-semibold">Submitted ${data.effective_date || ''}</span>
+                    </div>
+                    <p class="mt-1">
+                        Requested Stop: ${stopDisplay}
+                        ${data.target_bus_number ? ` on <strong>Bus ${data.target_bus_number}</strong>` : ''}
+                    </p>
+                    ${data.reason ? `<p class="mt-1 text-[11px] text-amber-800">Reason: "${data.reason}"</p>` : ''}
+                    <p class="mt-1.5 text-[11px] text-amber-700 italic">An administrator is reviewing your request. Your regular stop remains active until approved.</p>
+                `;
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = `<span>Request Pending Approval</span>`;
+                }
+            } else if (data.status === "approved" || data.is_approved) {
+                statusCard.className = "p-3.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 mb-3 text-xs";
+                statusCard.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-emerald-200 text-emerald-900">
+                            Approved
+                        </span>
+                        <span class="text-[11px] text-emerald-700 font-semibold">${data.effective_date || ''}</span>
+                    </div>
+                    <p class="mt-1">
+                        Your permanent stop was updated to ${stopDisplay}.
+                    </p>
+                `;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<span>Submit Request</span>`;
+                }
+            } else if (data.status === "rejected" || data.is_rejected) {
+                statusCard.className = "p-3.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-900 mb-3 text-xs";
+                statusCard.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-[10px] uppercase bg-rose-200 text-rose-900">
+                            Request Rejected
+                        </span>
+                    </div>
+                    <p class="mt-1">Your previous permanent stop change request was rejected.</p>
+                    ${data.admin_notes ? `<p class="mt-1 text-[11px] font-semibold text-rose-800">Reason: ${data.admin_notes}</p>` : ''}
+                    <p class="mt-1.5 text-[11px] text-rose-700">You may submit a new request below if needed.</p>
+                `;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<span>Submit Request</span>`;
+                }
+            } else {
+                statusCard.classList.add("hidden");
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<span>Submit Request</span>`;
+                }
+            }
+        } else {
+            statusCard.classList.add("hidden");
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<span>Submit Request</span>`;
+            }
+        }
+        return data;
+    } catch (e) {
+        console.warn("[PermStop] Failed to load permanent stop status:", e);
+        if (statusCard) statusCard.classList.add("hidden");
+        return null;
+    }
+};
+
+window.setPermStopDirection = function(direction) {
+    savePermStopDraft();
+    permStopDirection = direction;
+
+    const morningBtn = document.getElementById("permMorningDirectionBtn");
+    const eveningBtn = document.getElementById("permEveningDirectionBtn");
+    if (direction === "morning") {
+        morningBtn?.classList.add("is-active");
+        eveningBtn?.classList.remove("is-active");
+    } else {
+        eveningBtn?.classList.add("is-active");
+        morningBtn?.classList.remove("is-active");
+    }
+
+    const draft = permStopDrafts[direction];
+    permStopInputMode = draft.mode || "pin";
+    window.setPermStopInputMode(permStopInputMode);
+
+    if (draft.latitude && draft.longitude) {
+        window.selectPermPickup(draft.latitude, draft.longitude, draft.address);
+    } else if (permPickupMarker && permStopPickerMap) {
+        permStopPickerMap.removeLayer(permPickupMarker);
+        permPickupMarker = null;
+        const addrEl = document.getElementById("permStopPickerAddress");
+        if (addrEl) addrEl.textContent = "Tap map to pick location...";
+    }
+
+    const resEl = document.getElementById("permRouteCheckResult");
+    if (resEl) {
+        if (draft.routeCheck) {
+            resEl.classList.remove("hidden");
+            resEl.className = draft.routeCheck.on_route ? "kx-notice kx-notice--row kx-notice--ok p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs" : "kx-notice kx-notice--row kx-notice--danger p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs";
+            resEl.innerHTML = `<span>${draft.routeCheck.message || "Route check completed"}</span>`;
+        } else {
+            resEl.classList.add("hidden");
+        }
+    }
+
+    renderPermDirectionSummary();
+    updatePermSubmitState();
+    renderPermStopsOnMap();
+};
+
+window.setPermStopInputMode = function(mode) {
+    permStopInputMode = mode;
+    permStopDrafts[permStopDirection].mode = mode;
+
+    const registeredBtn = document.getElementById("permRegisteredModeBtn");
+    const pinBtn = document.getElementById("permPinModeBtn");
+    const regFields = document.getElementById("permRegisteredStopFields");
+    const pinCoords = document.getElementById("permManualCoordinatesDetails");
+
+    if (mode === "registered") {
+        registeredBtn?.classList.add("is-active");
+        pinBtn?.classList.remove("is-active");
+        regFields?.classList.remove("hidden");
+        pinCoords?.classList.add("hidden");
+    } else {
+        pinBtn?.classList.add("is-active");
+        registeredBtn?.classList.remove("is-active");
+        regFields?.classList.add("hidden");
+        pinCoords?.classList.remove("hidden");
+    }
+};
+
+window.clearPermStopDirection = function() {
+    permStopDrafts[permStopDirection] = {
+        mode: "pin", latitude: null, longitude: null, address: null, stopId: null, routeCheck: null, candidateBusId: null
+    };
+    if (permPickupMarker && permStopPickerMap) {
+        permStopPickerMap.removeLayer(permPickupMarker);
+        permPickupMarker = null;
+    }
+    const addrEl = document.getElementById("permStopPickerAddress");
+    if (addrEl) addrEl.textContent = "Tap map to pick location...";
+    const latIn = document.getElementById("permPinLatitude");
+    const lngIn = document.getElementById("permPinLongitude");
+    if (latIn) latIn.value = "";
+    if (lngIn) lngIn.value = "";
+    const resEl = document.getElementById("permRouteCheckResult");
+    if (resEl) resEl.classList.add("hidden");
+    const candEl = document.getElementById("permCandidateBuses");
+    if (candEl) candEl.innerHTML = "";
+
+    renderPermDirectionSummary();
+    updatePermSubmitState();
+};
+
+window.selectPermPickup = function(lat, lng, address = null) {
+    if (!permStopPickerMap || !hasPermCoordinates(lat, lng)) return;
+    const color = permDirectionColor();
+
+    if (permPickupMarker) {
+        permPickupMarker.setLatLng([lat, lng]);
+    } else {
+        permPickupMarker = L.circleMarker([lat, lng], {
+            radius: 8,
+            fillColor: color,
+            color: "#ffffff",
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.95
+        }).addTo(permStopPickerMap);
+    }
+
+    const latIn = document.getElementById("permPinLatitude");
+    const lngIn = document.getElementById("permPinLongitude");
+    if (latIn) latIn.value = Number(lat).toFixed(6);
+    if (lngIn) lngIn.value = Number(lng).toFixed(6);
+
+    const draft = permStopDrafts[permStopDirection];
+    draft.latitude = Number(lat);
+    draft.longitude = Number(lng);
+    draft.routeCheck = null;
+
+    const addrEl = document.getElementById("permStopPickerAddress");
+    if (address) {
+        draft.address = address;
+        if (addrEl) addrEl.textContent = address;
+    } else {
+        const coordLabel = `Location (${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)})`;
+        draft.address = coordLabel;
+        if (addrEl) addrEl.textContent = coordLabel;
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+            .then(r => r.json())
+            .then(d => {
+                if (d && d.display_name) {
+                    draft.address = d.display_name.split(",").slice(0, 3).join(",").trim();
+                    if (addrEl) addrEl.textContent = draft.address;
+                    renderPermDirectionSummary();
+                }
+            })
+            .catch(() => {});
+    }
+
+    renderPermDirectionSummary();
+    updatePermSubmitState();
+};
+
+window.checkPermStopRoute = async function() {
+    if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+        if (typeof window.showPlanUpgradePrompt === "function") {
+            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+        }
+        return;
+    }
+    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    if (!token) return;
+
+    savePermStopDraft();
+    const input = getPermCurrentRequestInput();
+    const resEl = document.getElementById("permRouteCheckResult");
+    const candEl = document.getElementById("permCandidateBuses");
+    const checkBtn = document.getElementById("checkPermPinBtn");
+
+    if (!input) {
+        if (typeof featureNotify === "function") {
+            featureNotify("warning", "Choose a Stop", "Select a registered stop or tap the map to place a pin.");
+        }
+        return;
+    }
+
+    if (checkBtn) {
+        checkBtn.disabled = true;
+        checkBtn.innerHTML = `<span>Checking Route...</span>`;
+    }
+
+    try {
+        const payload = {
+            ...input,
+            trip_type: permStopDirection
+        };
+
+        const res = await fetch(`${API_BASE}/student/temporary-stop-change/check-route`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Unable to check route.");
+
+        permStopDrafts[permStopDirection].routeCheck = data;
+
+        if (resEl) {
+            resEl.classList.remove("hidden");
+            if (data.on_route) {
+                resEl.className = "kx-notice kx-notice--row kx-notice--ok p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs";
+                resEl.innerHTML = `✓ ${data.message || "Stop is directly on assigned bus route"}`;
+            } else {
+                resEl.className = "kx-notice kx-notice--row kx-notice--danger p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs";
+                resEl.innerHTML = `⚠ ${data.message || "Location requires bus route change or admin allotment"}`;
+            }
+        }
+
+        if (candEl && Array.isArray(data.candidate_buses) && data.candidate_buses.length > 0) {
+            candEl.innerHTML = data.candidate_buses.map(candidate => `
+                <label class="kx-bus-option p-2.5 rounded-xl border border-slate-200 bg-white flex items-center gap-2 cursor-pointer text-xs">
+                    <input type="radio" name="permCandidateBus" value="${candidate.bus_id}" ${candidate.is_recommended ? "checked" : ""}>
+                    <span><strong>Bus ${candidate.bus_number}</strong> — ${candidate.route_name || 'Active Route'} (${candidate.driver_name || 'Driver'})</span>
+                </label>
+            `).join("");
+            const selectedRadio = candEl.querySelector("input[name='permCandidateBus']:checked");
+            if (selectedRadio) {
+                permStopDrafts[permStopDirection].candidateBusId = Number(selectedRadio.value);
+            }
+            candEl.querySelectorAll("input[name='permCandidateBus']").forEach(radio => {
+                radio.addEventListener("change", e => {
+                    permStopDrafts[permStopDirection].candidateBusId = Number(e.target.value);
+                });
+            });
+        } else if (candEl) {
+            candEl.innerHTML = "";
+        }
+
+        updatePermSubmitState();
+
+    } catch (err) {
+        if (resEl) {
+            resEl.classList.remove("hidden");
+            resEl.className = "kx-notice kx-notice--row kx-notice--danger p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs";
+            resEl.textContent = err.message || "Route check failed.";
+        }
+    } finally {
+        if (checkBtn) {
+            checkBtn.disabled = false;
+            checkBtn.innerHTML = `<span>Step 1: Check Location</span>`;
+        }
+    }
+};
+
+function renderPermStopsOnMap() {
+    if (!permStopPickerMap) return;
+    permStopRouteMarkers.forEach(m => permStopPickerMap.removeLayer(m));
+    permStopRouteMarkers = [];
+
+    const stops = permGetSelectedRouteStops();
+    stops.forEach(stop => {
+        if (!hasPermCoordinates(stop.latitude, stop.longitude)) return;
+        const marker = L.circleMarker([stop.latitude, stop.longitude], {
+            radius: 5,
+            fillColor: stop.is_custom ? "#f97316" : "#2563eb",
+            color: "#ffffff",
+            weight: 1.5,
+            opacity: 1,
+            fillOpacity: 0.9
+        }).addTo(permStopPickerMap);
+        marker.bindPopup(`<b>${stop.name || 'Stop'}</b><br>Stop #${stop.stop_order || ''}`);
+        marker.on("click", () => {
+            if (permStopInputMode === "registered") {
+                const select = document.getElementById("permRegisteredStop");
+                if (select) {
+                    select.value = String(stop.stop_id);
+                    savePermStopDraft();
+                    window.checkPermStopRoute();
+                }
+            } else {
+                window.selectPermPickup(stop.latitude, stop.longitude, stop.name);
+            }
+        });
+        permStopRouteMarkers.push(marker);
+    });
+
+    drawPermRoutePolyline(stops);
+}
+
+function permGetSelectedRouteStops() {
+    if (permRouteView === "my") {
+        return permMyBusStops.length > 0 ? permMyBusStops : (window.routeStops || []);
+    }
+    const bus = permAllBuses.find(b => Number(b.bus_id) === Number(permRouteView));
+    return bus?.stops || [];
+}
+
+async function drawPermRoutePolyline(stops) {
+    if (!permStopPickerMap || !stops || stops.length < 2) return;
+    if (permRoutePolyline) {
+        permStopPickerMap.removeLayer(permRoutePolyline);
+        permRoutePolyline = null;
+    }
+
+    const validStops = stops.filter(s => hasPermCoordinates(s.latitude, s.longitude))
+        .sort((a, b) => Number(a.stop_order || 0) - Number(b.stop_order || 0));
+    if (validStops.length < 2) return;
+
+    const COLLEGE = window.COLLEGE_LOCATION || { latitude: 18.054145, longitude: 79.535587 };
+    let waypoints = [...validStops, COLLEGE];
+    if (permStopDirection === "evening") {
+        waypoints.reverse();
+    }
+
+    const coordStr = waypoints.map(w => `${Number(w.longitude)},${Number(w.latitude)}`).join(";");
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("OSRM error");
+        const json = await res.json();
+        const coords = json.routes?.[0]?.geometry?.coordinates;
+        if (!coords || coords.length < 2) return;
+
+        let travelPoints = coords.map(([lng, lat]) => [lat, lng]);
+        const color = permDirectionColor();
+
+        permRoutePolyline = L.polyline(travelPoints, {
+            color: color,
+            weight: 4,
+            opacity: 0.8,
+            lineJoin: "round"
+        }).addTo(permStopPickerMap);
+
+    } catch (e) {
+        console.warn("[PermStop] Road routing fallback:", e);
+    }
+}
+
+window.setPermRouteView = function(busId) {
+    permRouteView = busId;
+    renderPermStopsOnMap();
+    renderPermRegisteredStopOptions();
+};
+
+function renderPermRegisteredStopOptions() {
+    const select = document.getElementById("permRegisteredStop");
+    if (!select) return;
+    const stops = permGetSelectedRouteStops();
+    if (stops.length === 0) {
+        select.innerHTML = `<option value="">No stops on this route</option>`;
+        return;
+    }
+    select.innerHTML = `<option value="">-- Choose a Stop --</option>` +
+        stops.map(s => `<option value="${s.stop_id}">Stop #${s.stop_order}: ${s.name}</option>`).join("");
+}
+
+window.setPermMapHeading = function(enabled) {
+    permHeadingUp = enabled;
+    if (permStopPickerMap) {
+        if (!enabled && typeof permStopPickerMap.setBearing === "function") {
+            permStopPickerMap.setBearing(0);
+        }
+    }
+};
+
+window.initPermStopPickerMap = function() {
+    const container = document.getElementById("permStopPickerMap");
+    if (!container || typeof L === "undefined") return;
+
+    if (permStopPickerMap) {
+        permStopPickerMap.invalidateSize();
+        return;
+    }
+
+    const COLLEGE = window.COLLEGE_LOCATION || { latitude: 18.054145, longitude: 79.535587 };
+    permStopPickerMap = L.map("permStopPickerMap", {
+        zoomControl: true,
+        attributionControl: false
+    }).setView([COLLEGE.latitude, COLLEGE.longitude], 13);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19
+    }).addTo(permStopPickerMap);
+
+    permStopPickerMap.on("click", e => {
+        window.selectPermPickup(e.latlng.lat, e.latlng.lng);
+    });
+
+    renderPermStopsOnMap();
+};
 
 window.openPermanentStopModal = async function() {
     window.closeStudentMenuDrawer();
+    if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+        if (typeof window.showPlanUpgradePrompt === "function") {
+            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+        }
+        return;
+    }
     const modal = document.getElementById("permanentStopModal");
     const alertEl = document.getElementById("permanentStopAlert");
     if (alertEl) {
@@ -3281,21 +5282,6 @@ window.openPermanentStopModal = async function() {
 
     modal.classList.remove("hidden");
 
-    // Populate current stop and bus
-    const currStopEl = document.getElementById("permCurrentStopDisplay");
-    const currBusEl = document.getElementById("permCurrentBusDisplay");
-    const passStopEl = document.getElementById("passPickupPoint");
-    const passBusEl = document.getElementById("passBusNumber");
-
-    if (currStopEl) {
-        currStopEl.textContent = (passStopEl?.textContent && passStopEl.textContent !== "Loading...")
-            ? passStopEl.textContent
-            : (typeof studentStopName !== "undefined" ? studentStopName : "Your Registered Stop");
-    }
-    if (currBusEl) {
-        currBusEl.textContent = `Assigned Bus: ${passBusEl?.textContent || (typeof assignedBusNumber !== "undefined" ? assignedBusNumber : "Unassigned")}`;
-    }
-
     // Set default effective date to tomorrow
     const dateInput = document.getElementById("permEffectiveDate");
     if (dateInput) {
@@ -3305,61 +5291,52 @@ window.openPermanentStopModal = async function() {
         dateInput.min = new Date().toISOString().split("T")[0];
     }
 
-    // Load buses and stops
-    const busSelect = document.getElementById("permBusSelect");
-    const stopSelect = document.getElementById("permStopSelect");
-    if (busSelect) {
-        busSelect.innerHTML = `<option value="">Loading available bus routes...</option>`;
-    }
-    if (stopSelect) {
-        stopSelect.innerHTML = `<option value="">Select bus route first</option>`;
-        stopSelect.disabled = true;
-    }
+    // Check status of previous or pending requests
+    await window.loadPermanentStopStatus();
 
+    // Load bus routes and student's regular route stops
     const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
-    if (!token) return;
+    if (token) {
+        try {
+            const [busesRes, myStopsRes] = await Promise.all([
+                fetch(`${API_BASE}/student/all-bus-routes`, { headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` } }),
+                fetch(`${API_BASE}/student/my-route-stops`, { headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` } })
+            ]);
+            const busesData = await busesRes.json();
+            permAllBuses = Array.isArray(busesData.buses) ? busesData.buses : [];
 
-    try {
-        const res = await fetch(`${API_BASE}/student/all-bus-routes`, {
-            headers: {
-                "Accept": "application/json",
-                "Authorization": `Bearer ${token}`
+            if (myStopsRes.ok) {
+                const myStopsData = await myStopsRes.json();
+                permMyBusStops = Array.isArray(myStopsData.stops) ? myStopsData.stops : [];
             }
-        });
-        const data = await res.json();
-        permAllBuses = Array.isArray(data.buses) ? data.buses : [];
 
-        if (busSelect) {
-            if (permAllBuses.length === 0) {
-                busSelect.innerHTML = `<option value="">No active routes found</option>`;
-            } else {
-                busSelect.innerHTML = `<option value="">-- Choose a Bus Route --</option>` +
-                    permAllBuses.map(b => `<option value="${b.bus_id}">Bus ${b.bus_number} - ${b.route_name || 'Active Route'}</option>`).join("");
+            const routeViewSelect = document.getElementById("permRouteView");
+            if (routeViewSelect && permAllBuses.length > 0) {
+                routeViewSelect.innerHTML = `<option value="my">My Bus Route</option>` +
+                    permAllBuses.map(b => `<option value="${b.bus_id}">Bus ${b.bus_number} - ${b.route_name || 'Route'}</option>`).join("");
             }
+
+            const currentRouteEl = document.getElementById("permCurrentRoute");
+            if (currentRouteEl) {
+                const routeName = (window.studentAssignment?.bus_number ? `Bus ${window.studentAssignment.bus_number}` : 'Assigned route');
+                const stopNames = (permMyBusStops.length > 0 ? permMyBusStops : (window.routeStops || [])).map(s => s.name).join(" → ");
+                currentRouteEl.textContent = `${routeName} route: ${stopNames || 'Active route stops'}`;
+            }
+
+            renderPermRegisteredStopOptions();
+        } catch (e) {
+            console.warn("[PermStop] Error loading routes:", e);
         }
-    } catch (err) {
-        console.warn("[PermStop] Failed to load routes:", err);
-        if (busSelect) busSelect.innerHTML = `<option value="">Failed to load routes</option>`;
-    }
-};
-
-window.onPermanentBusChanged = function() {
-    const busSelect = document.getElementById("permBusSelect");
-    const stopSelect = document.getElementById("permStopSelect");
-    if (!busSelect || !stopSelect) return;
-
-    const busId = parseInt(busSelect.value, 10);
-    const bus = permAllBuses.find(b => Number(b.bus_id) === busId);
-
-    if (!bus || !Array.isArray(bus.stops) || bus.stops.length === 0) {
-        stopSelect.innerHTML = `<option value="">No stops available on this route</option>`;
-        stopSelect.disabled = true;
-        return;
     }
 
-    stopSelect.innerHTML = `<option value="">-- Select Pickup Stop --</option>` +
-        bus.stops.map(s => `<option value="${s.stop_id}">${s.name} (Stop #${s.stop_order})</option>`).join("");
-    stopSelect.disabled = false;
+    // Initialize map after modal is visible
+    setTimeout(() => {
+        window.initPermStopPickerMap();
+        if (permStopPickerMap) {
+            permStopPickerMap.invalidateSize();
+            renderPermStopsOnMap();
+        }
+    }, 150);
 };
 
 window.closePermanentStopModal = function() {
@@ -3369,51 +5346,75 @@ window.closePermanentStopModal = function() {
 
 window.submitPermanentStopChange = async function(event) {
     if (event) event.preventDefault();
+    if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+        if (typeof window.showPlanUpgradePrompt === "function") {
+            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+        }
+        return;
+    }
     const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
     if (!token) return;
 
-    const busSelect = document.getElementById("permBusSelect");
-    const stopSelect = document.getElementById("permStopSelect");
+    savePermStopDraft();
+    const morningInput = permStopInputFromDraft("morning");
+    const eveningInput = permStopInputFromDraft("evening");
     const dateInput = document.getElementById("permEffectiveDate");
     const notesInput = document.getElementById("permReasonNotes");
     const alertEl = document.getElementById("permanentStopAlert");
     const submitBtn = document.getElementById("btnSubmitPermStop");
 
-    const targetBusId = busSelect ? parseInt(busSelect.value, 10) : null;
-    const stopId = stopSelect ? parseInt(stopSelect.value, 10) : null;
     const startDate = dateInput?.value;
     const notes = notesInput?.value.trim() || "";
 
-    if (!targetBusId || !stopId || !startDate) {
+    if (!morningInput && !eveningInput) {
         if (alertEl) {
             alertEl.className = "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
-            alertEl.textContent = "Please select both a bus route, a stop, and an effective date.";
+            alertEl.textContent = "Please select at least one stop (morning pickup or evening drop-off) and run Step 1: Check Location.";
         }
         return;
     }
 
-    // Set end_date to startDate + 30 days
-    const startObj = new Date(startDate);
-    const endObj = new Date(startObj);
-    endObj.setDate(endObj.getDate() + 30);
-    const endDate = endObj.toISOString().split("T")[0];
+    if (!startDate) {
+        if (alertEl) {
+            alertEl.className = "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
+            alertEl.textContent = "Please select an effective date.";
+        }
+        return;
+    }
+
+    const candidateBusIds = ["morning", "evening"]
+        .filter(dir => permStopInputFromDraft(dir))
+        .map(dir => permStopDrafts[dir].candidateBusId)
+        .filter(Boolean);
+    const uniqueCandidateBusIds = [...new Set(candidateBusIds)];
+    if (uniqueCandidateBusIds.length > 1) {
+        if (alertEl) {
+            alertEl.className = "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
+            alertEl.textContent = "Both morning and evening stops must be served by the same bus.";
+        }
+        return;
+    }
+
+    let targetBusId = uniqueCandidateBusIds.length ? uniqueCandidateBusIds[0] : null;
+    if (!targetBusId && permRouteView && permRouteView !== "my") {
+        targetBusId = Number(permRouteView);
+    }
 
     if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.innerHTML = `<span>Submitting...</span>`;
+        submitBtn.innerHTML = `<span>Submitting Request...</span>`;
     }
 
     try {
         const payload = {
-            stop_id: stopId,
-            target_bus_id: targetBusId,
-            start_date: startDate,
-            end_date: endDate,
-            request_type: "permanent",
-            address: notes || undefined
+            ...(morningInput ? { morning_location: morningInput } : {}),
+            ...(eveningInput ? { evening_location: eveningInput } : {}),
+            ...(targetBusId ? { target_bus_id: targetBusId } : {}),
+            effective_date: startDate,
+            reason: notes || undefined
         };
 
-        const res = await fetch(`${API_BASE}/student/temporary-stop-change`, {
+        const res = await fetch(`${API_BASE}/student/permanent-stop-change`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -3436,25 +5437,38 @@ window.submitPermanentStopChange = async function(event) {
             featureNotify("ok", "Request Submitted", "Permanent stop change request submitted for admin approval.");
         }
 
-        if (typeof loadTemporaryStopChange === "function") {
-            await loadTemporaryStopChange();
-        }
+        await window.loadPermanentStopStatus();
 
         setTimeout(() => {
             window.closePermanentStopModal();
-        }, 1500);
+        }, 1800);
 
     } catch (err) {
         if (alertEl) {
             alertEl.className = "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
             alertEl.textContent = err.message || "Failed to submit stop change request.";
         }
-    } finally {
         if (submitBtn) {
             submitBtn.disabled = false;
             submitBtn.innerHTML = `<span>Submit Request</span>`;
         }
     }
 };
+
+// ========================================================================
+// CAMPUS PARTNER PROMO (ZORDR)
+// ========================================================================
+
+// Placeholder URL: MUST be replaced with official Zordr app / download link before shipping
+const ZORDR_PROMO_URL = "https://zordr.com";
+
+function openZordrPromo() {
+    try {
+        window.open(ZORDR_PROMO_URL, "_blank");
+    } catch (e) {
+        window.location.href = ZORDR_PROMO_URL;
+    }
+}
+window.openZordrPromo = openZordrPromo;
 
 

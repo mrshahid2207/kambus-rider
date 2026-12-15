@@ -132,7 +132,12 @@
     // Utility Functions
     // --------------------------------------------------------------------
     function getToken() {
-        return localStorage.getItem("kambus_token");
+        let token = localStorage.getItem("kambus_token");
+        if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
+            token = window.AndroidSession.getToken();
+            if (token) localStorage.setItem("kambus_token", token);
+        }
+        return token;
     }
 
     function getRole() {
@@ -278,6 +283,12 @@
             localStorage.setItem("kambus_role", data.role);
             localStorage.setItem("kambus_user_id", data.user_id || "");
 
+            if (window.AndroidSession && typeof window.AndroidSession.saveSession === "function") {
+                try {
+                    window.AndroidSession.saveSession(data.access_token, data.role, String(data.user_id || ""), null);
+                } catch (_) {}
+            }
+
             if (rememberMe) {
                 localStorage.setItem("kambus_remember", "true");
                 localStorage.setItem("kambus_saved_identifier", phoneOrId);
@@ -314,14 +325,46 @@
         icon.innerHTML = `<use href="icons.svg#icon-${isPassword ? 'eye-slash' : 'eye'}"/>`;
     }
 
-    function logout() {
+    async function logout() {
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
         }
-        localStorage.removeItem("kambus_token");
-        localStorage.removeItem("kambus_role");
-        localStorage.removeItem("kambus_user_id");
+        const token = getToken();
+        if (token) {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 1800);
+                await fetch(`${API_BASE}/auth/logout`, {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${token}`,
+                        "Content-Type": "application/json"
+                    },
+                    signal: controller.signal,
+                    keepalive: true
+                }).catch(() => {});
+                clearTimeout(timeoutId);
+            } catch (_) {}
+        }
+        const keysToRemove = [
+            "kambus_token",
+            "kambus_role",
+            "kambus_user_id",
+            "kambus_parent_device_token",
+            "token",
+            "role",
+            "user_id"
+        ];
+        for (const k of keysToRemove) {
+            try { localStorage.removeItem(k); } catch (_) {}
+        }
+        try { sessionStorage.clear(); } catch (_) {}
+        if (window.AndroidSession && typeof window.AndroidSession.clearSession === "function") {
+            try {
+                window.AndroidSession.clearSession();
+            } catch (_) {}
+        }
         window.location.replace("index.html");
     }
 
@@ -776,8 +819,8 @@
                     <div><span>Pickup stop</span><b>${escapeHtml(child.stop_name || "Not assigned")}</b></div>
                 </div>
                 <div class="pd-acts" onclick="event.stopPropagation()">
-                    <button type="button" class="pd-btn" ${isOff ? "disabled" : ""} onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Skipping today" : "Not travelling today"}</button>
-                    <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Change stop</button>
+                    <button type="button" class="pd-btn ${isOff ? 'warn' : ''}" onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Resume Travelling" : "Not travelling"}</button>
+                    <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Stop Change</button>
                 </div>
             </article>`;
         }).join("");
@@ -1099,21 +1142,79 @@
     }
 
     // --------------------------------------------------------------------
+    // Campus Plan Entitlements & Live Auto-Refresh
+    // --------------------------------------------------------------------
+    async function loadParentCampusEntitlements() {
+        const token = localStorage.getItem("kambus_token");
+        if (!token) return;
+        try {
+            const res = await fetch(`${API_BASE}/me/entitlements`, {
+                headers: {
+                    "Authorization": `Bearer ${token}`,
+                    "Accept": "application/json"
+                }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                window.parentCampusEntitlements = data;
+                window.campusEntitlements = data;
+            }
+        } catch (e) {
+            console.warn("Could not load parent entitlements:", e);
+        }
+    }
+
+    window.hasEntitlement = function(featureName) {
+        if (!window.campusEntitlements || !Array.isArray(window.campusEntitlements.features)) {
+            const basicAllowed = ["live_gps_tracking", "push_notifications", "peer_corroborated_driver_complaints"];
+            return basicAllowed.includes(featureName);
+        }
+        return window.campusEntitlements.features.includes(featureName);
+    };
+
+    window.showPlanUpgradePrompt = function(featureName, requiredTier, benefitDescription) {
+        const tierName = requiredTier.charAt(0).toUpperCase() + requiredTier.slice(1);
+        const msg = `${featureName} requires the ${tierName} plan or higher. ${benefitDescription || "Contact your campus administrator to upgrade."}`;
+        if (typeof notifyUser === "function") {
+            notifyUser("warn", `${tierName} Plan Required`, msg);
+        } else {
+            alert(msg);
+        }
+    };
+
+    window.loadCampusEntitlements = loadParentCampusEntitlements;
+
+    // --------------------------------------------------------------------
     // DOM Ready Initialization & Global API Export
     // --------------------------------------------------------------------
     document.addEventListener("DOMContentLoaded", () => {
         initApp();
         registerDeviceToken();
+        loadParentCampusEntitlements();
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+                loadParentCampusEntitlements();
+            }
+        });
+        window.addEventListener("focus", () => {
+            loadParentCampusEntitlements();
+        });
+        setInterval(() => {
+            loadParentCampusEntitlements();
+        }, 60000);
     });
 
     async function toggleNotTravelling(index) {
         const child = linkedChildren[index];
         if (!child) return;
         if (typeof window.markStudentNotTravelling === "function") {
+            const isOff = child.is_travelling_today === false || child.live_status === "not_travelling";
             try {
                 await window.markStudentNotTravelling({
                     studentId: child.student_id || child.id,
                     studentName: child.name,
+                    status: isOff ? "travelling" : "not_travelling",
                     onSuccess: async () => {
                         await fetchMyChildren();
                     }
@@ -1127,6 +1228,14 @@
     async function openTemporaryStop(index) {
         const child = linkedChildren[index];
         if (!child) return;
+        if (typeof hasEntitlement === "function" && !hasEntitlement("temporary_stop_change")) {
+            if (typeof window.showPlanUpgradePrompt === "function") {
+                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow parents and students to temporarily use an alternate stop.");
+            } else {
+                alert("Temporary Stop Change requires the Top plan or higher.");
+            }
+            return;
+        }
         if (typeof window.openTemporaryStopModal === "function") {
             try {
                 await window.openTemporaryStopModal({

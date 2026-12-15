@@ -10,11 +10,13 @@
         if (typeof window.API_BASE !== "undefined" && window.API_BASE) {
             return window.API_BASE;
         }
-        return window.location.origin.includes(":8000")
-            ? window.location.origin
-            : (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-                ? `http://${window.location.hostname}:8000`
-                : window.location.origin);
+        if (typeof window.KAMBUS_API_BASE !== "undefined" && window.KAMBUS_API_BASE) {
+            return window.KAMBUS_API_BASE;
+        }
+        if (typeof window.location !== "undefined" && window.location.origin && window.location.origin.includes(":8000")) {
+            return window.location.origin;
+        }
+        return "https://kambus-backend.onrender.com";
     }
 
     function getAuthToken() {
@@ -559,6 +561,12 @@
     }
 
     async function checkTemporaryStopRoute() {
+        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+            if (typeof window.showPlanUpgradePrompt === "function") {
+                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+            }
+            return;
+        }
         const token = getAuthToken();
         const input = getTemporaryStopRequestInput();
         if (!token) return featureNotify("warning", "Session expired", "Please login again.");
@@ -749,7 +757,7 @@
 
         if (temporaryStopChange?.active) {
             if (cancelBtn) cancelBtn.classList.remove("hidden");
-            if (tempBtnText) tempBtnText.textContent = "Temporary Stop (Active)";
+            if (tempBtnText) tempBtnText.textContent = "Stop Change (Active)";
 
             if (statusBox) {
                 statusBox.className = "kx-notice kx-notice--ok";
@@ -767,7 +775,7 @@
 
         if (temporaryStopChange?.scheduled) {
             if (cancelBtn) cancelBtn.classList.remove("hidden");
-            if (tempBtnText) tempBtnText.textContent = "Temporary Stop (Scheduled)";
+            if (tempBtnText) tempBtnText.textContent = "Stop Change (Scheduled)";
 
             if (statusBox) {
                 statusBox.className = "kx-notice kx-notice--warn";
@@ -785,7 +793,7 @@
 
         if (temporaryStopChange?.pending_approval) {
             if (cancelBtn) cancelBtn.classList.remove("hidden");
-            if (tempBtnText) tempBtnText.textContent = "Temporary Stop (Pending)";
+            if (tempBtnText) tempBtnText.textContent = "Stop Change (Pending)";
             if (statusBox) {
                 statusBox.className = "kx-notice kx-notice--warn";
                 statusBox.innerHTML = `<div class="kx-status-head"><span>Requires Admin Confirmation</span></div>
@@ -796,7 +804,7 @@
         }
 
         if (cancelBtn) cancelBtn.classList.add("hidden");
-        if (tempBtnText) tempBtnText.textContent = "Temporary Stop";
+        if (tempBtnText) tempBtnText.textContent = "Stop Change";
         if (statusBox) {
             statusBox.className = "hidden";
             statusBox.innerHTML = "";
@@ -845,11 +853,11 @@
         modalDiv.id = "temporaryStopModal";
         modalDiv.className = "kambus-modal-backdrop hidden";
         modalDiv.innerHTML = `
-        <div class="kx-sheet kx-sheet--sky kx-sheet--wide">
+        <div class="kx-sheet kx-sheet--sky kx-modal-window kambus-modal-window" style="max-width: 420px; border-radius: 16px !important; max-height: calc(100dvh - 48px); overflow: hidden; margin: auto;">
             <div class="kx-head">
                 <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
                 <div class="kx-head-text">
-                    <h3 class="kx-title" id="temporaryStopModalTitle">Change pickup stop</h3>
+                    <h3 class="kx-title" id="temporaryStopModalTitle">Stop Change</h3>
                     <p class="kx-sub" id="temporaryStopModalSub">Use a different stop for a few days</p>
                 </div>
                 <button type="button" onclick="window.closeTemporaryStopModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -1004,7 +1012,7 @@
 
         const titleEl = document.getElementById("temporaryStopModalTitle");
         const subEl = document.getElementById("temporaryStopModalSub");
-        if (titleEl) titleEl.textContent = "Change pickup stop";
+        if (titleEl) titleEl.textContent = "Stop Change";
         if (subEl) {
             subEl.textContent = targetContext?.studentName
                 ? `For ${targetContext.studentName} · Use a different stop for a few days`
@@ -1047,6 +1055,12 @@
 
     async function submitTemporaryStopChange() {
         if (studentFeatureSubmitting) return;
+        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+            if (typeof window.showPlanUpgradePrompt === "function") {
+                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+            }
+            return;
+        }
 
         const token = getAuthToken();
         if (!token) {
@@ -1249,15 +1263,69 @@
         const studentId = options.studentId || null;
         const studentName = options.studentName || null;
         const onSuccess = options.onSuccess || null;
+        const status = options.status || "not_travelling";
+        const startDate = options.startDate || options.start_date || null;
+        const endDate = options.endDate || options.end_date || null;
+        const days = options.days || null;
+
         const token = getAuthToken();
         if (!token) {
             featureNotify("warning", "Session expired", "Please login again.");
             return;
         }
 
+        if (status === "travelling") {
+            const resumeApproved = typeof window.KambusNotify !== "undefined"
+                ? await window.KambusNotify.confirm({
+                    title: "Resume Travelling?",
+                    message: studentName
+                        ? `Resume bus service for ${studentName}? The driver will expect them again.`
+                        : "Resume bus service? The driver will expect you at your stop again.",
+                    confirmText: "Resume",
+                    cancelText: "Cancel"
+                })
+                : confirm(studentName ? `Resume bus service for ${studentName}?` : "Resume bus service?");
+
+            if (!resumeApproved) return;
+
+            try {
+                const payload = { status: "travelling" };
+                if (studentId) payload.student_id = studentId;
+
+                const response = await fetch(`${getApiBase()}/student/travel-status`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || "Unable to cancel not-travelling status");
+
+                featureNotify(
+                    "ok",
+                    "Welcome back!",
+                    studentName ? `${studentName} is marked as travelling again.` : "You are marked as travelling again."
+                );
+
+                if (typeof onSuccess === "function") {
+                    await onSuccess(data);
+                }
+                return data;
+            } catch (error) {
+                featureNotify("error", "Update failed", error.message || "Unable to connect.");
+                throw error;
+            }
+        }
+
+        let dateDesc = "today";
+        if (startDate && endDate) {
+            dateDesc = startDate === endDate ? `on ${startDate}` : `from ${startDate} to ${endDate}`;
+        } else if (days && days > 1) {
+            dateDesc = `for the next ${days} days`;
+        }
+
         const message = studentName
-            ? `We will notify the driver that ${studentName} will not be boarding the bus today.`
-            : "We will notify the driver that you will not be boarding the bus today.";
+            ? `We will notify the driver that ${studentName} will not be boarding the bus ${dateDesc}.`
+            : `We will notify the driver that you will not be boarding the bus ${dateDesc}.`;
 
         const approved = typeof window.KambusNotify !== "undefined"
             ? await window.KambusNotify.confirm({
@@ -1274,6 +1342,9 @@
         try {
             const payload = { status: "not_travelling" };
             if (studentId) payload.student_id = studentId;
+            if (startDate) payload.start_date = startDate;
+            if (endDate) payload.end_date = endDate;
+            if (days) payload.days = days;
 
             const response = await fetch(`${getApiBase()}/student/travel-status`, {
                 method: "POST",
@@ -1286,7 +1357,7 @@
             featureNotify(
                 "ok",
                 "Status updated",
-                studentName ? `Marked ${studentName} as not travelling today.` : "Marked as not travelling today."
+                studentName ? `Marked ${studentName} as not travelling ${dateDesc}.` : `Marked as not travelling ${dateDesc}.`
             );
 
             if (typeof onSuccess === "function") {
