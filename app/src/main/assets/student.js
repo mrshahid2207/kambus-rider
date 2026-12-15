@@ -4245,6 +4245,25 @@ window.addEventListener("orientationchange", () => {
 // ========================================================================
 // MESSAGE ADMIN HANDLERS (BIDIRECTIONAL CHAT)
 // ========================================================================
+// Older servers send naive UTC times ("2026-12-15T09:38:24"); read a time
+// with no zone as UTC rather than as the phone's local time.
+function parseServerTime(value) {
+    if (!value) return null;
+    const text = String(value);
+    const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+    const d = new Date(hasZone || !/T\d{2}:/.test(text) ? text : `${text}Z`);
+    return Number.isFinite(d.getTime()) ? d : null;
+}
+
+function formatChatTime(value) {
+    const d = parseServerTime(value);
+    if (!d) return "";
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return time;
+    return `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+}
+
 async function loadAdminMessageHistory() {
     const historyContainer = document.getElementById("adminMessageHistory");
     if (!historyContainer) return;
@@ -4279,8 +4298,8 @@ async function loadAdminMessageHistory() {
         }
 
         historyContainer.innerHTML = messages.map(m => {
-            const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-            const replyTimeStr = m.replied_at ? new Date(m.replied_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const timeStr = formatChatTime(m.created_at);
+            const replyTimeStr = formatChatTime(m.replied_at);
             const isBus = m.category === "bus-related";
 
             return `
@@ -4302,7 +4321,7 @@ async function loadAdminMessageHistory() {
                             <div class="bg-teal-50 border border-teal-200/80 text-teal-950 p-3 rounded-2xl rounded-tl-none max-w-[85%] shadow-sm space-y-1">
                                 <div class="flex items-center gap-1.5 text-[10px] text-teal-700 font-bold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
-                                    <span>${m.admin_name || 'Transport Admin'}</span>
+                                    <span>${escapeHtml(m.admin_name || 'Transport Admin')}</span>
                                     ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${replyTimeStr}</span>` : ''}
                                 </div>
                                 <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.reply) : m.reply}</p>
@@ -4321,7 +4340,7 @@ async function loadAdminMessageHistory() {
         // Scroll to bottom
         historyContainer.scrollTop = historyContainer.scrollHeight;
     } catch (e) {
-        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${e.message}</div>`;
+        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${escapeHtml(e.message || "Please try again.")}</div>`;
     }
 }
 window.loadAdminMessageHistory = loadAdminMessageHistory;
@@ -4373,7 +4392,7 @@ window.submitMessageToAdmin = async function() {
 
     const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
     if (!token) {
-        if (typeof showToast === "function") showToast("error", "Error", "You are not logged in.");
+        featureNotify("warning", "Session expired", "Please login again.");
         return;
     }
 

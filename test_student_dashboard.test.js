@@ -259,3 +259,18 @@ test('a successful missed-bus allotment is confirmed and the button label restor
     assert.equal(submit.innerHTML, '<svg></svg><span>Find My Alt Bus</span>');
     assert.equal(submit.disabled, false);
 });
+
+test('admin chat reads naive server times as UTC and escapes the admin name', () => {
+    const ctx = vm.createContext({});
+    vm.runInContext(`${extractFunc(STUDENT_JS, 'parseServerTime')}; this.parse = parseServerTime;`, ctx);
+    assert.equal(ctx.parse('2026-12-15T09:38:24.948511').toISOString(), '2026-12-15T09:38:24.948Z');
+    assert.equal(ctx.parse('2026-12-15T09:38:24Z').toISOString(), '2026-12-15T09:38:24.000Z');
+    assert.equal(ctx.parse('2026-12-15T15:08:24+05:30').toISOString(), '2026-12-15T09:38:24.000Z');
+    assert.equal(ctx.parse(null), null);
+    assert.equal(ctx.parse('not a date'), null);
+
+    const history = extractFunc(STUDENT_JS, 'loadAdminMessageHistory');
+    assert.doesNotMatch(history, /new Date\(m\./);
+    assert.match(history, /escapeHtml\(m\.admin_name/);
+    assert.doesNotMatch(history, /\$\{e\.message\}/);
+});
