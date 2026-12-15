@@ -86,7 +86,7 @@ describe('Cold-start cache reconciliation, single render path & breakdown SOS pe
     test('loadStudentBus + loadMyStop always reconcile stale Bus 4 (active_trip: false) cache to Bus 22 & update AndroidSession', async () => {
         const src = fs.readFileSync(STUDENT_JS_PATH, 'utf8');
         const elements = {};
-        const makeEl = (id) => (elements[id] = elements[id] || { textContent: "", href: "", classList: { toggle() {}, add() {}, remove() {} }, replaceChildren() {} });
+        const makeEl = (id) => (elements[id] = elements[id] || { textContent: "", href: "", classList: { toggle() {}, add() {}, remove() {} }, replaceChildren() {}, setAttribute() {}, removeAttribute() {} });
         const code = [
             'const API_BASE = "https://mock.local";',
             'let studentAssignmentRequest = 0;',

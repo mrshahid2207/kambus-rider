@@ -332,3 +332,20 @@ test('Android back closes the open student layer instead of the app', () => {
     const modalIds = [...STUDENT_HTML.matchAll(/<div id="([A-Za-z]+Modal)"/g)].map(m => m[1]);
     for (const id of modalIds) assert.ok(body.includes(id), `${id} is not handled by back`);
 });
+
+test('a student with no bus sees a clear empty state, not endless placeholders', () => {
+    const els = {};
+    const el = () => ({ textContent: '', attrs: { href: '#' }, cls: new Set(),
+        removeAttribute(k) { delete this.attrs[k]; }, setAttribute(k, v) { this.attrs[k] = v; },
+        classList: null });
+    ['studentBusRoute', 'myStopName', 'myStopEta', 'myStopDistance', 'driverName', 'driverDetails', 'driverPhoneLink']
+        .forEach(id => { els[id] = el(); els[id].classList = { add: (...c) => c.forEach(x => els[id].cls.add(x)) }; });
+    const ctx = vm.createContext({ document: { getElementById: id => els[id] || null } });
+    vm.runInContext(`${extractFunc(STUDENT_JS, 'showUnassignedState')}; showUnassignedState();`, ctx);
+    assert.equal(els.studentBusRoute.textContent, 'No bus assigned yet');
+    assert.equal(els.myStopName.textContent, 'Not assigned');
+    assert.equal(els.driverName.textContent, 'No driver yet');
+    assert.equal(els.driverPhoneLink.attrs.href, undefined, 'Call must not dial anything');
+    assert.ok(els.driverPhoneLink.cls.has('pointer-events-none'));
+    assert.match(extractFunc(STUDENT_JS, 'loadStudentBus'), /No bus assigned to this student"\) \{[\s\S]{0,120}showUnassignedState\(\)/);
+});

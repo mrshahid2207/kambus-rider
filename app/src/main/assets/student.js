@@ -1281,6 +1281,27 @@ function getAssignmentDetailsKey(data) {
     ].map(v => (v === undefined || v === null ? "" : String(v))).join("|");
 }
 
+// Replaces the loading placeholders when the student has no bus yet;
+// otherwise they shimmer forever and Call stays live.
+function showUnassignedState() {
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
+    set("studentBusRoute", "No bus assigned yet");
+    set("myStopName", "Not assigned");
+    set("myStopEta", "ETA: —");
+    set("myStopDistance", "Ask the transport office");
+    set("driverName", "No driver yet");
+    set("driverDetails", "Waiting for bus assignment");
+    const phone = document.getElementById("driverPhoneLink");
+    if (phone) {
+        phone.removeAttribute("href");
+        phone.setAttribute("aria-disabled", "true");
+        phone.classList.add("opacity-50", "pointer-events-none");
+    }
+}
+
 async function loadStudentBus(forceRefresh = false, options = {}) {
     // The app's visibilitychange and focus events both fire on resume:
     // one request is enough.
@@ -1328,6 +1349,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
             console.error("[ERROR] Student bus unavailable:", data);
             if (data?.detail === "No bus assigned to this student") {
                 setEtaBanner("No bus assigned yet", "Contact the transport office");
+                showUnassignedState();
             } else {
                 setEtaBanner("Bus unavailable", "ETA unavailable");
             }
@@ -1694,6 +1716,8 @@ function updateStudentDashboard(data) {
         phone.href = data.driver_phone ? `tel:${data.driver_phone}` : "#";
         phone.classList.toggle("pointer-events-none", !data.driver_phone);
         phone.classList.toggle("opacity-50", !data.driver_phone);
+        if (data.driver_phone) phone.removeAttribute("aria-disabled");
+        else phone.setAttribute("aria-disabled", "true");
     }
 
     const passName = document.getElementById("passStudentName");
