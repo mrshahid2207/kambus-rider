@@ -1810,7 +1810,7 @@ async function startLiveTracking() {
         // the visibilitychange handler refreshes as soon as it is shown again.
         if (document.hidden) return;
         await loadStudentBus();
-        await checkActiveDriverAlerts();
+        // Driver alerts have their own 10 s timer (and arrive over the socket).
     }, 5000);
 }
 
@@ -4250,7 +4250,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("temporaryPinLongitude")?.addEventListener("input", () => { resetTemporaryStopRouteCheck(); selectTemporaryPickup(); });
     initNotificationWebSocket();    
     checkActiveDriverAlerts();
-    driverAlertsInterval = setInterval(checkActiveDriverAlerts, 10000);
+    driverAlertsInterval = setInterval(() => {
+        if (!document.hidden) checkActiveDriverAlerts();
+    }, 10000);
     protectWaitRequestFunctions();
 
     // Live Entitlements & Bus Assignment auto-refresh on foreground / interval (fast live-refresh path)

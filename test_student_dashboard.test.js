@@ -148,6 +148,9 @@ test('the 5 s poll skips work while the app is in the background', () => {
     assert.match(start, /document\.hidden/);
     assert.doesNotMatch(start.replace(/\/\/.*$/gm, ''), /fetchBusLocation\s*\(/,
         'loadStudentBus already fetches the location; a second call doubles the requests');
+    assert.doesNotMatch(start.replace(/\/\/.*$/gm, ''), /checkActiveDriverAlerts\s*\(/,
+        'driver alerts already poll on their own 10 s timer');
+    assert.match(STUDENT_JS, /driverAlertsInterval = setInterval\(\(\) => \{\s*if \(!document\.hidden\) checkActiveDriverAlerts\(\);/);
 });
 
 function fakeEl() {
