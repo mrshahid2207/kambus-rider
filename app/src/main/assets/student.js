@@ -5456,19 +5456,9 @@ window.submitPermanentStopChange = async function(event) {
 };
 
 // ========================================================================
-// CAMPUS PARTNER PROMO (ZORDR)
+// CAMPUS PARTNER PROMO SLOT
 // ========================================================================
-
-// Placeholder URL: MUST be replaced with official Zordr app / download link before shipping
-const ZORDR_PROMO_URL = "https://zordr.com";
-
-function openZordrPromo() {
-    try {
-        window.open(ZORDR_PROMO_URL, "_blank");
-    } catch (e) {
-        window.location.href = ZORDR_PROMO_URL;
-    }
-}
-window.openZordrPromo = openZordrPromo;
+// The drawer keeps an empty, hidden #campusPartnerPromoSlot. To bring a promo
+// back, fill the slot's markup in student.html (or here) and remove "hidden".
 
 

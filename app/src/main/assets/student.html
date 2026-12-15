@@ -2846,37 +2846,9 @@
                 <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
-            <!-- Campus Partner / Zordr Banner -->
-            <div class="mt-auto pt-3">
-                <a id="zordrPromoBanner"
-                   href="https://zordr.com"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   onclick="openZordrPromo(); return false;"
-                   class="kx-card kx-card-interactive block p-3 border border-amber-200/90 bg-amber-50/60 hover:bg-amber-50 transition"
-                   style="text-decoration: none;"
-                   aria-label="Zordr - Campus food ordering, skip the canteen line">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <span class="inline-flex items-center text-[10px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300/80">
-                            KITSW Startup
-                        </span>
-                        <span class="text-[11px] font-bold text-amber-800 flex items-center gap-0.5">
-                            Open <svg class="w-3 h-3 text-amber-800" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 font-black text-sm shadow-xs">
-                            Z
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <strong class="text-xs font-black text-slate-900 block leading-tight">Zordr</strong>
-                            <p class="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
-                                Campus food ordering — skip the canteen line
-                            </p>
-                        </div>
-                    </div>
-                </a>
-            </div>
+            <!-- Campus partner promo slot (empty + hidden). Put a promo's markup inside
+                 #campusPartnerPromoSlot and remove the "hidden" class to show it again. -->
+            <div id="campusPartnerPromoSlot" class="mt-auto pt-3 hidden" aria-hidden="true"></div>
         </nav>
 
         <!-- Drawer Footer & Logout -->
