@@ -211,6 +211,10 @@ let studentAssignmentVersion = 0;
 
 function clearStudentAssignmentTracking() {
     studentAssignmentVersion += 1;
+    // The next load must run in full, however recent the last one was.
+    lastStudentBusLoadAt = 0;
+    assignmentDetailsKey = null;
+    idleMapCenteredStopId = null;
     busTripActive = false;
     busData = lastKnownLocation = lastKnownSpeed = null;
     lastMovingEtaMinutes = lastEtaMinutes = stoppedSince = lastLocationReceivedAt = null;
@@ -1046,7 +1050,6 @@ async function fetchBusLocation() {
         }
 
         busData = locationData;
-        updateTemporaryMapHeading();
         updateBusOnMap(locationData);
         updateEtaBanner(locationData);
     } catch (error) {
@@ -1262,7 +1265,28 @@ function applyStopDataFromPayload(stopData) {
     return true;
 }
 
-async function loadStudentBus(forceRefresh = false) {
+// The stop, the route's stops and any missed-bus allotment only change with
+// the assignment, so the 5-second refresh fetches them again only when the
+// assignment changes or once a minute, not on every tick.
+const ASSIGNMENT_DETAILS_MAX_AGE_MS = 60000;
+let assignmentDetailsKey = null;
+let assignmentDetailsLoadedAt = 0;
+let lastStudentBusLoadAt = 0;
+let idleMapCenteredStopId = null;
+
+function getAssignmentDetailsKey(data) {
+    return [
+        data.bus_id, data.allotment_id, data.temporary_change_id, data.admin_change_id,
+        data.assignment_type, data.trip_type, data.active_trip === true, data.needs_stop_selection === true
+    ].map(v => (v === undefined || v === null ? "" : String(v))).join("|");
+}
+
+async function loadStudentBus(forceRefresh = false, options = {}) {
+    // The app's visibilitychange and focus events both fire on resume:
+    // one request is enough.
+    const now = Date.now();
+    if (!forceRefresh && !options.forceDetails && now - lastStudentBusLoadAt < 1500) return busTripActive;
+    lastStudentBusLoadAt = now;
     const request = ++studentAssignmentRequest;
     const token = getToken();
     if (!token) {
@@ -1314,6 +1338,8 @@ async function loadStudentBus(forceRefresh = false) {
         // The backend resolves the full effective bus, driver and route together.
         if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
             clearStudentAssignmentTracking();
+            // Clearing resets the throttle; this load still counts.
+            lastStudentBusLoadAt = now;
         }
         regularStudentAssignment = ((data.is_alt_bus || data.alternative_bus) && data.original_bus_number)
             ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
@@ -1325,20 +1351,32 @@ async function loadStudentBus(forceRefresh = false) {
         window.studentAssignment = studentAssignment;
 
         updateStudentDashboard(data);
+        if (busTripActive) idleMapCenteredStopId = null;
 
-        await loadMyStop(!assignedStop, true);
-        if (request !== studentAssignmentRequest) return false;
-        await loadRouteStops();
-        if (request !== studentAssignmentRequest) return false;
-        await loadActiveAlternativeAllotment();
-        if (request !== studentAssignmentRequest) return false;
+        const detailsKey = getAssignmentDetailsKey(data);
+        const detailsStale = forceRefresh || options.forceDetails || !assignedStop ||
+            detailsKey !== assignmentDetailsKey ||
+            Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS;
+        if (detailsStale) {
+            await loadMyStop(!assignedStop, true);
+            if (request !== studentAssignmentRequest) return false;
+            await loadRouteStops();
+            if (request !== studentAssignmentRequest) return false;
+            await loadActiveAlternativeAllotment();
+            if (request !== studentAssignmentRequest) return false;
+            assignmentDetailsKey = detailsKey;
+            assignmentDetailsLoadedAt = Date.now();
+        }
 
         if (!busTripActive) {
             removeBusMarker();
 
-            if (map && assignedStop) {
+            // Centre on the stop once per idle period, not on every 5 s poll,
+            // so the student can still pan the map while no trip is running.
+            if (map && assignedStop && idleMapCenteredStopId !== assignedStop.id) {
                 map.setView([assignedStop.latitude, assignedStop.longitude], 16);
                 stopMarker?.openPopup();
+                idleMapCenteredStopId = assignedStop.id;
             }
 
             setEtaBanner("Trip ended", "Bus is not travelling");
@@ -1730,11 +1768,8 @@ async function startLiveTracking() {
         initializeMap();
     }
 
-    const loaded = await loadStudentBus();
-
-    if (loaded && busTripActive) {
-        await fetchBusLocation();
-    }
+    // loadStudentBus also fetches the live location when a trip is running.
+    await loadStudentBus(false, { forceDetails: true });
 
     if (map) {
         setTimeout(() => {
@@ -1747,10 +1782,10 @@ async function startLiveTracking() {
     }
 
     updateTimer = setInterval(async () => {
-        const refreshed = await loadStudentBus();
-        if (refreshed && busTripActive) {
-            await fetchBusLocation();
-        }
+        // Nothing on screen to update while the app is in the background;
+        // the visibilitychange handler refreshes as soon as it is shown again.
+        if (document.hidden) return;
+        await loadStudentBus();
         await checkActiveDriverAlerts();
     }, 5000);
 }
@@ -1821,21 +1856,19 @@ function updateWaitRequestButton() {
     const canRequestWait = travelStatusKnown && studentTravellingToday;
 
     btn.disabled = !canRequestWait;
-    btn.classList.toggle("opacity-60", !canRequestWait);
-    btn.classList.toggle("cursor-not-allowed", !canRequestWait);
 
     if (canRequestWait) {
-        btn.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line rounded text-xs font-semibold text-navy flex items-center justify-center gap-1.5 transition-colors";
+        btn.className = "action-btn";
         if (icon) {
-            icon.className = "w-3.5 h-3.5 text-warn shrink-0";
-            icon.innerHTML = '<use href="icons.svg#icon-clock"/>';
+            icon.className = "shrink-0 flex items-center";
+            icon.innerHTML = '<svg class="w-4 h-4 text-amber-700" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
         }
         if (text) text.innerText = "Request Wait";
     } else {
-        btn.className = "py-2.5 px-3 bg-bg text-ink-muted border border-line font-semibold text-xs rounded cursor-not-allowed flex items-center justify-center gap-1.5 opacity-60";
+        btn.className = "action-btn opacity-60 cursor-not-allowed";
         if (icon) {
-            icon.className = "w-3.5 h-3.5 text-ink-muted shrink-0";
-            icon.innerHTML = '<use href="icons.svg#icon-lock"/>';
+            icon.className = "shrink-0 flex items-center";
+            icon.innerHTML = '<svg class="w-4 h-4 text-slate-500" aria-hidden="true"><use href="icons.svg#icon-lock"/></svg>';
         }
         if (text) text.innerText = studentTravellingToday ? "Checking status..." : "Wait Unavailable";
     }
@@ -1916,8 +1949,8 @@ function updateTravelStatusUI(travelData) {
 
         // Button remains clickable so clicking it opens the modal where the student can see their active dates and click "Resume Travelling"
         btn.disabled = false;
-        btn.className = "py-2.5 px-3 bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors cursor-pointer";
-        icon.className = "w-3.5 h-3.5 text-danger shrink-0";
+        btn.className = "action-btn is-skipped";
+        icon.className = "w-4 h-4 shrink-0";
         icon.innerHTML = '<use href="icons.svg#icon-check"/>';
 
         let label = "Skipped Today";
@@ -1946,9 +1979,9 @@ function updateTravelStatusUI(travelData) {
     travelStatusKnown = true;
 
     btn.disabled = false;
-    btn.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line text-navy font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors";
-    icon.className = "w-3.5 h-3.5 text-ink-muted shrink-0";
-    icon.innerHTML = '<use href="icons.svg#icon-xmark"/>';
+    btn.className = "action-btn";
+    icon.className = "w-4 h-4 shrink-0 text-slate-700";
+    icon.innerHTML = '<use href="icons.svg#icon-user-slash"/>';
     text.innerText = "Not Travelling";
 
     updateWaitRequestButton();
@@ -3855,8 +3888,8 @@ function updateMissedBusButtonUI() {
 
     button.classList.remove("hidden");
     button.disabled = false;
-    button.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line rounded text-xs font-semibold text-navy flex items-center justify-center gap-1.5 transition-colors";
-    button.innerHTML = `<svg class="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true"><use href="icons.svg#icon-bus-slash"/></svg><span>Missed Bus</span>`;
+    button.className = "action-btn";
+    button.innerHTML = `<svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
     if (subtitle) subtitle.classList.add("hidden");
 }
 
@@ -3912,6 +3945,7 @@ async function requestAlternativeBus() {
 
     studentFeatureSubmitting = true;
     const submit = document.getElementById("confirmMissedBusBtn");
+    const submitIdleHtml = submit ? submit.innerHTML : "";
     if (submit) {
         submit.disabled = true;
         submit.innerHTML = `<svg class="w-4 h-4 shrink-0 animate-spin" aria-hidden="true"><use href="icons.svg#icon-spinner"/></svg><span>Finding bus…</span>`;
@@ -3944,6 +3978,10 @@ async function requestAlternativeBus() {
 
         closeMissedBusModal();
         updateMissedBusButtonUI();
+        const etaText = Number.isFinite(Number(data.eta_minutes)) && data.eta_minutes !== null
+            ? ` It should reach ${data.stop_name || "your stop"} in about ${Math.max(1, Math.round(Number(data.eta_minutes)))} min.`
+            : "";
+        featureNotify("success", "Alt Bus allotted", `Board Bus ${data.alternative_bus_number || "—"} today.${etaText}`);
         // Refresh the dashboard so the map and header immediately use the alternative bus.
         clearStudentAssignmentTracking();
         await loadStudentBus();
@@ -3954,7 +3992,7 @@ async function requestAlternativeBus() {
         studentFeatureSubmitting = false;
         if (submit) {
             submit.disabled = false;
-            submit.innerHTML = `<svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="icons.svg#icon-wand"/></svg><span>Find My Alternative Bus</span>`;
+            submit.innerHTML = submitIdleHtml;
         }
     }
 }
