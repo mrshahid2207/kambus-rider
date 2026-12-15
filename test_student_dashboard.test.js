@@ -316,3 +316,19 @@ test('a poll card does not repeat the reason code as its description', () => {
     const body = extractFunc(STUDENT_JS, 'renderDriverPollsList');
     assert.match(body, /descriptionRepeatsReason/);
 });
+
+test('Android back closes the open student layer instead of the app', () => {
+    const kt = fs.readFileSync(path.join(__dirname, 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
+    assert.match(kt, /window\.kambusHandleBack\(\) \? 'closed' : 'root'/);
+    const start = STUDENT_HTML.indexOf('window.kambusHandleBack = function');
+    assert.ok(start > 0);
+    const body = STUDENT_HTML.slice(start, STUDENT_HTML.indexOf('\n    };\n', start));
+    for (const id of ['kambusSheetBackdrop', 'kambusNotificationPanel', 'stopSelectorModal', 'driverPollsModal',
+        'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'missedBusModal', 'waitModal',
+        'notTravellingModal', 'passModal', 'logoutConfirmModal', 'studentMenuDrawer']) {
+        assert.ok(body.includes(id), `${id} must close on back`);
+    }
+    // Every modal on the page must be reachable from the back handler.
+    const modalIds = [...STUDENT_HTML.matchAll(/<div id="([A-Za-z]+Modal)"/g)].map(m => m[1]);
+    for (const id of modalIds) assert.ok(body.includes(id), `${id} is not handled by back`);
+});

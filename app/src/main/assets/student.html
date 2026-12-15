@@ -3800,30 +3800,66 @@
         if (event.target === logoutModal && typeof closeLogoutConfirmModal === "function") closeLogoutConfirmModal();
     });
 
+    // Closes the topmost open layer and returns true, or returns false when
+    // nothing is open. Used by Escape and by the Android back button, which
+    // otherwise only knew an older list of modals and closed the app while
+    // Stop Change, Driver Polls or the notifications were open.
+    function studentLayerOpen(id) {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.classList.contains("hidden") && !el.hidden);
+    }
+
+    window.kambusHandleBack = function () {
+        const sheetBackdrop = document.getElementById("kambusSheetBackdrop");
+        if (sheetBackdrop && !sheetBackdrop.classList.contains("hidden")) {
+            // Answer an open confirm/prompt as "cancel" so its promise settles.
+            const answer = document.getElementById("kambusConfirmCancel") ||
+                document.getElementById("kambusPromptCancel") ||
+                document.getElementById("kambusAlertOk");
+            if (answer) answer.click();
+            else if (window.KambusUI && typeof window.KambusUI.closeSheet === "function") window.KambusUI.closeSheet();
+            return true;
+        }
+
+        const notificationPanel = document.getElementById("kambusNotificationPanel");
+        if (notificationPanel && !notificationPanel.hidden) {
+            document.getElementById("kambusNotifClose")?.click();
+            return true;
+        }
+
+        const layers = [
+            ["stopSelectorFullscreenMap", () => window.StopSelector?.closeFullscreenMap()],
+            ["stopSelectorModal", () => window.StopSelector?.close()],
+            ["logoutConfirmModal", () => closeLogoutConfirmModal()],
+            ["driverPollsModal", () => closeDriverPollsModal()],
+            ["driverComplaintModal", () => closeDriverComplaintModal()],
+            ["messageAdminModal", () => closeMessageAdminModal()],
+            ["studentProfileModal", () => closeStudentProfileModal()],
+            ["permanentStopModal", () => closePermanentStopModal()],
+            ["temporaryStopModal", () => closeTemporaryStopModal()],
+            ["missedBusModal", () => closeMissedBusModal()],
+            ["waitModal", () => closeWaitModal()],
+            ["notTravellingModal", () => closeNotTravellingModal()],
+            ["passModal", () => togglePassModal()],
+            ["studentMenuDrawer", () => closeStudentMenuDrawer()],
+        ];
+        for (const [id, close] of layers) {
+            if (!studentLayerOpen(id)) continue;
+            try {
+                close();
+            } catch (error) {
+                console.warn(`[WARN] Closing ${id} failed:`, error);
+            }
+            // Whatever the close function did, never leave the layer up.
+            document.getElementById(id)?.classList.add("hidden");
+            return true;
+        }
+        return false;
+    };
+
     document.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
-        closeWaitModal();
-        closeNotTravellingModal();
-        const passModal = document.getElementById("passModal");
-        if (passModal && !passModal.classList.contains("hidden")) togglePassModal();
-        const complaintModal = document.getElementById("driverComplaintModal");
-        if (complaintModal && !complaintModal.classList.contains("hidden")) closeDriverComplaintModal();
-        const pollsModal = document.getElementById("driverPollsModal");
-        if (pollsModal && !pollsModal.classList.contains("hidden") && typeof closeDriverPollsModal === "function") closeDriverPollsModal();
-        const messageModal = document.getElementById("messageAdminModal");
-        if (messageModal && !messageModal.classList.contains("hidden") && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
-        const profileModal = document.getElementById("studentProfileModal");
-        if (profileModal && !profileModal.classList.contains("hidden") && typeof closeStudentProfileModal === "function") closeStudentProfileModal();
-        const stopSelectorModal = document.getElementById("stopSelectorModal");
-        if (stopSelectorModal && !stopSelectorModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.close();
-        const mapModal = document.getElementById("stopSelectorFullscreenMap");
-        if (mapModal && !mapModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.closeFullscreenMap();
-        const permModal = document.getElementById("permanentStopModal");
-        if (permModal && !permModal.classList.contains("hidden") && typeof closePermanentStopModal === "function") closePermanentStopModal();
-        const menuDrawer = document.getElementById("studentMenuDrawer");
-        if (menuDrawer && !menuDrawer.classList.contains("hidden") && typeof closeStudentMenuDrawer === "function") closeStudentMenuDrawer();
-        const logoutModal = document.getElementById("logoutConfirmModal");
-        if (logoutModal && !logoutModal.classList.contains("hidden") && typeof closeLogoutConfirmModal === "function") closeLogoutConfirmModal();
+        window.kambusHandleBack();
     });
 </script>
 </body>
