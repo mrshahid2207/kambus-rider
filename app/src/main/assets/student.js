@@ -4292,7 +4292,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // Window resize & orientation change handlers to ensure map renders smoothly
 window.addEventListener("resize", () => {
-    if (tempStopPickerMap) tempStopPickerMap.invalidateSize({ animate: false, pan: false });
+    // tempStopPickerMap is private to temporary-stop.js; touching it here threw
+    // on every resize (the keyboard opening included) before the main map
+    // could re-measure itself.
     if (map) {
         map.invalidateSize();
     }

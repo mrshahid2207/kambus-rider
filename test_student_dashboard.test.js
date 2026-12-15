@@ -27,6 +27,13 @@ function extractFunc(src, name) {
     throw new Error(`unterminated ${name}`);
 }
 
+test('the resize handler does not touch temporary-stop.js internals', () => {
+    const resize = STUDENT_JS.slice(STUDENT_JS.indexOf('window.addEventListener("resize"'));
+    const body = resize.slice(0, resize.indexOf('});'));
+    assert.doesNotMatch(body.replace(/\/\/.*$/gm, ''), /tempStopPickerMap/);
+    assert.match(body, /map\.invalidateSize\(\)/);
+});
+
 test('live location fetch does not call temporary-stop.js internals', () => {
     // updateTemporaryMapHeading lives inside temporary-stop.js's IIFE; calling it
     // from student.js threw on every poll and reset the ETA banner.
