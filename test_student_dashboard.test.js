@@ -274,3 +274,45 @@ test('admin chat reads naive server times as UTC and escapes the admin name', ()
     assert.match(history, /escapeHtml\(m\.admin_name/);
     assert.doesNotMatch(history, /\$\{e\.message\}/);
 });
+
+function complaintSandbox(confirmAnswer) {
+    const posts = [];
+    const sandbox = {
+        console: { error() {} },
+        API_BASE: 'https://mock.local',
+        document: { querySelectorAll: () => [] },
+        KambusNotify: {
+            notify() {},
+            confirm: async (opts) => { sandbox.asked = opts; return confirmAnswer; },
+        },
+        fetch: async (url, opts) => { posts.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; },
+    };
+    vm.createContext(sandbox);
+    vm.runInContext([
+        'let driverComplaintSubmitting = false, travelStatusKnown = true, studentTravellingToday = true;',
+        'function getToken() { return "jwt"; }',
+        'function closeDriverComplaintModal() {}',
+        extractFunc(STUDENT_JS, 'formatComplaintReason'),
+        extractFunc(STUDENT_JS, 'submitDriverComplaint'),
+        'this.submit = submitDriverComplaint;',
+        'this.isBusy = () => driverComplaintSubmitting;',
+    ].join('\n'), sandbox);
+    return { sandbox, posts };
+}
+
+test('a driver report is only sent after the student confirms it', async () => {
+    const no = complaintSandbox(false);
+    await no.sandbox.submit('over_speeding_rash_driving');
+    assert.equal(no.posts.length, 0);
+    assert.match(no.sandbox.asked.message, /Rash \/ Over Speeding/);
+    assert.equal(no.sandbox.isBusy(), false, 'cancelling must not leave the form locked');
+
+    const yes = complaintSandbox(true);
+    await yes.sandbox.submit('driver_not_on_time');
+    assert.deepEqual(yes.posts, [{ reason: 'driver_not_on_time', description: null }]);
+});
+
+test('a poll card does not repeat the reason code as its description', () => {
+    const body = extractFunc(STUDENT_JS, 'renderDriverPollsList');
+    assert.match(body, /descriptionRepeatsReason/);
+});

@@ -3140,7 +3140,9 @@ function renderDriverPollsList() {
             </div>
         ` : '';
 
-        const descHtml = (rawDescription && rawDescription.trim() && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
+        // With no description the server sends the reason code as complaint_text.
+        const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
+        const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
             ? `<p style="margin: 4px 0 0; font-size: 11px; font-weight: 500; color: #92400e; line-height: 1.35;">${(typeof escapeHtml === "function") ? escapeHtml(rawDescription.trim()) : rawDescription.trim()}</p>`
             : '';
 
@@ -3706,6 +3708,24 @@ async function submitDriverComplaint(reason) {
             });
         }
         return;
+    }
+
+    // One tap on a reason used to file the report straight away.
+    if (typeof KambusNotify !== "undefined" && typeof KambusNotify.confirm === "function") {
+        driverComplaintSubmitting = true;
+        let confirmed = false;
+        try {
+            confirmed = await KambusNotify.confirm({
+                title: "Report your driver?",
+                message: `"${formatComplaintReason(reason, null, null)}" will be sent to the transport office, and other students on your bus will be asked to verify it.`,
+                confirmText: "Submit report",
+                cancelText: "Cancel",
+                danger: true
+            });
+        } finally {
+            driverComplaintSubmitting = false;
+        }
+        if (!confirmed) return;
     }
 
     driverComplaintSubmitting = true;
