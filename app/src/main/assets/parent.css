@@ -159,7 +159,7 @@ input, textarea, .pd-kv, .pd-who b, .pd-facts b, .pd-ev time, .copyable, .select
 .pd-pill.on{background:#dcf5ea;color:var(--ok)} .pd-pill.drop{background:#e1ecfb;color:#1d4ed8}
 .pd-pill.off{background:#ffe4ea;color:var(--bad)} .pd-pill.way{background:#fdf0cf;color:var(--amber-d)} .pd-pill.idle{background:#eceff1;color:var(--muted)}
 .pd-eta{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:14px;border-radius:14px;background:var(--navy);color:#fff}
-.pd-eta b{font-size:34px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.pd-eta b{font-size:34px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pd-eta small{font-size:13px;opacity:.8;text-align:right;max-width:55%}
 .pd-eta.idle{background:#eef2f3;color:var(--muted)}
 .pd-eta.idle b{font-size:16px;font-weight:600;color:var(--ink)}

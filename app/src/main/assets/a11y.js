@@ -80,6 +80,11 @@
     }
 
     function init() {
+        // Headings get focus only so TalkBack starts reading there; don't draw a ring.
+        const style = document.createElement("style");
+        style.textContent = '[data-a11y-dialog] [tabindex="-1"]:focus { outline: none; box-shadow: none; }';
+        document.head.appendChild(style);
+
         ALERT_IDS.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.setAttribute("role", "alert");
