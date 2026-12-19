@@ -69,7 +69,7 @@ function createStudentEnvironment(customStorage = new Map()) {
     fakeWindow.document = fakeDocument;
     fakeWindow.window = fakeWindow;
 
-    const studentJsPath = path.join(__dirname, 'app/src/main/assets/student.js');
+    const studentJsPath = path.join(__dirname, '..', 'app/src/main/assets/student.js');
     const code = fs.readFileSync(studentJsPath, 'utf8');
 
     const context = {

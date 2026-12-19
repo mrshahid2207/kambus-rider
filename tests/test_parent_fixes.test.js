@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/parent.js'), 'utf8');
-const MAIN_ACTIVITY = fs.readFileSync(path.join(__dirname, 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/parent.js'), 'utf8');
+const MAIN_ACTIVITY = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
 
 function extractFunc(src, name) {
     const start = src.search(new RegExp(`(async )?function ${name}\\(`));

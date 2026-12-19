@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 // Import the StopSelector component
-const StopSelector = require('./app/src/main/assets/stop-selector.js');
+const StopSelector = require('../app/src/main/assets/stop-selector.js');
 
 describe('Unified StopSelector Component', () => {
 
@@ -528,8 +528,8 @@ describe('Unified StopSelector Component', () => {
 
     describe('Stop Change UI Text & Action Button Labels', () => {
         test('student.html and parent.js display Stop Change entry point while preserving Temporary/Permanent tabs', () => {
-            const studentHtml = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.html'), 'utf8');
-            const parentJs = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/parent.js'), 'utf8');
+            const studentHtml = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.html'), 'utf8');
+            const parentJs = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/parent.js'), 'utf8');
 
             const btnMatch = studentHtml.match(/<button id="btnTemporaryStop"[\s\S]*?<span class="truncate">([^<]+)<\/span>/);
             assert.ok(btnMatch, 'Expected #btnTemporaryStop span in student.html');
@@ -572,7 +572,7 @@ describe('Unified StopSelector Component', () => {
         });
 
         test('temporary-stop.js loadTemporaryStopChange updates #btnTemporaryStop label to Stop Change states without altering status notices', async () => {
-            const src = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/temporary-stop.js'), 'utf8');
+            const src = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/temporary-stop.js'), 'utf8');
             const makeEl = () => ({ textContent: '', innerHTML: '', className: '', classList: { add() {}, remove() {}, toggle() {} } });
             const btnSpan = makeEl();
             const statusBox = makeEl();

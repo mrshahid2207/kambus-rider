@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const assets = path.join(__dirname, 'app/src/main/assets');
+const assets = path.join(__dirname, '..', 'app/src/main/assets');
 const student = fs.readFileSync(path.join(assets, 'student.js'), 'utf8');
 const parent = fs.readFileSync(path.join(assets, 'parent.js'), 'utf8');
 

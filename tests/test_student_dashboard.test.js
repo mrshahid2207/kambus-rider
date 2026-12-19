@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ASSETS = path.join(__dirname, 'app/src/main/assets');
+const ASSETS = path.join(__dirname, '..', 'app/src/main/assets');
 const STUDENT_JS = fs.readFileSync(path.join(ASSETS, 'student.js'), 'utf8');
 const STUDENT_HTML = fs.readFileSync(path.join(ASSETS, 'student.html'), 'utf8');
 
@@ -329,7 +329,7 @@ test('a poll card does not repeat the reason code as its description', () => {
 });
 
 test('Android back closes the open student layer instead of the app', () => {
-    const kt = fs.readFileSync(path.join(__dirname, 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
+    const kt = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
     assert.match(kt, /window\.kambusHandleBack\(\) \? 'closed' : 'root'/);
     const start = STUDENT_HTML.indexOf('window.kambusHandleBack = function');
     assert.ok(start > 0);

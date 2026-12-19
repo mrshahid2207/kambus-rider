@@ -5,9 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const StopSelector = require('./app/src/main/assets/stop-selector.js');
-const STUDENT_JS = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.js'), 'utf8');
-const STUDENT_HTML = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.html'), 'utf8');
+const StopSelector = require('../app/src/main/assets/stop-selector.js');
+const STUDENT_JS = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.js'), 'utf8');
+const STUDENT_HTML = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.html'), 'utf8');
 
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -114,7 +114,7 @@ describe('A4: bus already passed the stop today', () => {
         } finally {
             global.window = origWindow;
         }
-        const src = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/stop-selector.js'), 'utf8');
+        const src = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/stop-selector.js'), 'utf8');
         assert.match(src, /I missed my bus\s*<\/button>/);
         assert.match(src, /data\.warning_code !== "bus_passed_stop"/, 'the screen stays open so the student can act');
     });
@@ -212,7 +212,7 @@ describe('B5/B6: change pickup or bus on the replacement', () => {
 });
 
 describe('Bus list on the booking screen', () => {
-    const SRC = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/stop-selector.js'), 'utf8');
+    const SRC = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/stop-selector.js'), 'utf8');
     test('a bus with no ETA never shows "null"', () => {
         assert.match(SRC, /c\.eta_minutes != null && Number\.isFinite\(Number\(c\.eta_minutes\)\)/);
     });

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('path');
 const vm = require('node:vm');
 
-const STUDENT_JS_PATH = path.join(__dirname, 'app/src/main/assets/student.js');
+const STUDENT_JS_PATH = path.join(__dirname, '..', 'app/src/main/assets/student.js');
 
 function extractFunc(src, name) {
     const start = src.indexOf(`function ${name}(`);

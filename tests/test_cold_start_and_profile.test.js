@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const STUDENT_JS_PATH = path.join(__dirname, 'app/src/main/assets/student.js');
-const RIDER_SPLASH_PATH = path.join(__dirname, 'app/src/main/assets/splash.html');
-const OPS_SPLASH_PATH = path.join(__dirname, '../kambus-ops/app/src/main/assets/splash.html');
+const STUDENT_JS_PATH = path.join(__dirname, '..', 'app/src/main/assets/student.js');
+const RIDER_SPLASH_PATH = path.join(__dirname, '..', 'app/src/main/assets/splash.html');
+const OPS_SPLASH_PATH = path.join(__dirname, '..', '../kambus-ops/app/src/main/assets/splash.html');
 
 function extractFunc(src, name) {
     let start = src.indexOf(`async function ${name}(`);
@@ -45,7 +45,9 @@ function extractFunc(src, name) {
 
 describe('Cold-start cache reconciliation, single render path & breakdown SOS persistence', () => {
     test('splash.html never overwrites newer localStorage dashboard with stale AndroidSession snapshot', () => {
-        for (const splashPath of [RIDER_SPLASH_PATH, OPS_SPLASH_PATH]) {
+        // The ops splash is checked too when the ops app sits next to this one
+        // (monorepo or sibling checkout); a standalone checkout has only the rider.
+        for (const splashPath of [RIDER_SPLASH_PATH, OPS_SPLASH_PATH].filter(p => fs.existsSync(p))) {
             const html = fs.readFileSync(splashPath, 'utf8');
             const fnCode = extractFunc(html, 'mergeSessionDashboardCache');
             const store = {};

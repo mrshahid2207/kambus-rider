@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 test('Frontend not travelling complaint blocking, poll suppression & revoke limit', () => {
-    const studentJs = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.js'), 'utf-8');
-    const studentHtml = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.html'), 'utf-8');
+    const studentJs = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.js'), 'utf-8');
+    const studentHtml = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.html'), 'utf-8');
 
     // 1. Complaint button click must be blocked when student is not travelling today
     assert.match(
