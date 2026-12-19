@@ -2227,7 +2227,7 @@
 </div>
 
 <!-- DIGITAL PASS MODAL -->
-<div id="passModal" class="kambus-modal-backdrop hidden">
+<div id="passModal" class="kambus-modal-backdrop hidden" aria-label="Bus pass">
     <div class="kambus-modal-window text-center space-y-4 border-2 border-emerald-300">
         <button type="button" onclick="togglePassModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold hover:bg-slate-200 flex items-center justify-center transition-colors" aria-label="Close pass">
             <svg class="w-4 h-4 text-slate-600" aria-hidden="true"><use href="icons.svg#icon-xmark"/></svg>
@@ -2545,7 +2545,7 @@
     <!-- Map Header -->
     <div class="stop-map-header">
         <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-            <button type="button" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: rgba(255,255,255,0.15); border: none; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #ffffff; cursor: pointer; flex-shrink: 0;">
+            <button type="button" aria-label="Close full screen map" onclick="window.StopSelector && window.StopSelector.closeFullscreenMap()" style="background: rgba(255,255,255,0.15); border: none; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #ffffff; cursor: pointer; flex-shrink: 0;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width: 18px; height: 18px;"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <div style="min-width: 0;">
@@ -3041,6 +3041,7 @@
 <script src="vendor/leaflet/leaflet-rotate.js"></script>
 <script src="vendor/qrcode.min.js"></script>
 <script src="eta-engine.js"></script>
+<script src="a11y.js"></script>
 <script src="kambus-ui.js"></script>
 <script src="notification-center.js"></script>
 <script src="temporary-stop.js"></script>
