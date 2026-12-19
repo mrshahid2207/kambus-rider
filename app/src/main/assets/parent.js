@@ -491,7 +491,7 @@
                         <span>Bus ${escapeHtml(busNumber || '')}</span>
                     </div>
                     <div class="bus-marker-arrow" style="border-top:6px solid ${color.primary};"></div>
-                    <span style="font-size:10px;font-weight:700;background:rgba(255,255,255,0.95);color:${color.text};padding:1px 6px;border-radius:4px;border:1px solid ${color.border};box-shadow:0 2px 4px rgba(0,0,0,0.1);margin-top:2px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    <span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.95);color:${color.text};padding:1px 6px;border-radius:4px;border:1px solid ${color.border};box-shadow:0 2px 4px rgba(0,0,0,0.1);margin-top:2px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                         ${escapeHtml(namesLabel)}
                     </span>
                 </div>
@@ -510,7 +510,7 @@
                     <div class="stop-marker-bubble" style="border-color:${color.primary};color:${color.primary};">
                         <svg style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;" viewBox="0 0 24 24"><use href="icons.svg#icon-map-pin"/></svg>
                     </div>
-                    <span style="font-size:9px;font-weight:700;background:rgba(255,255,255,0.95);color:#0f172a;padding:1px 5px;border-radius:3px;border:1px solid #cbd5e1;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-top:2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    <span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.95);color:#0f172a;padding:1px 5px;border-radius:3px;border:1px solid #cbd5e1;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-top:2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                         ${escapeHtml(stopName || childName + "'s Stop")}
                     </span>
                 </div>
@@ -893,8 +893,8 @@
                 marker.bindPopup(`
                     <div style="font-family:sans-serif;padding:2px;">
                         <strong style="color:#173541;font-size:13px;">Bus ${escapeHtml(group.busNumber)}</strong>
-                        <p style="margin:4px 0 0;font-size:11px;color:#475569;">Assigned to: ${escapeHtml(childNames.join(", "))}</p>
-                        <p style="margin:2px 0 0;font-size:11px;color:#059669;">Speed: ${Math.round(loc.speed || 0)} km/h</p>
+                        <p style="margin:4px 0 0;font-size:12px;color:#475569;">Assigned to: ${escapeHtml(childNames.join(", "))}</p>
+                        <p style="margin:2px 0 0;font-size:12px;color:#059669;">Speed: ${Math.round(loc.speed || 0)} km/h</p>
                     </div>
                 `);
                 busMarkers[busId] = marker;
@@ -920,7 +920,7 @@
                     marker.bindPopup(`
                         <div style="font-family:sans-serif;padding:2px;">
                             <strong style="color:${color.text};font-size:12px;">${escapeHtml(child.name)}'s Stop</strong>
-                            <p style="margin:3px 0 0;font-size:11px;color:#173541;">${escapeHtml(child.stop_name || 'Assigned Stop')}</p>
+                            <p style="margin:3px 0 0;font-size:12px;color:#173541;">${escapeHtml(child.stop_name || 'Assigned Stop')}</p>
                         </div>
                     `);
                     stopMarkers[childId] = marker;
@@ -1103,7 +1103,7 @@
                     const badge = document.createElement("span");
                     badge.style.cssText = `
                         display: inline-block;
-                        font-size: 10px;
+                        font-size: 12px;
                         font-weight: 700;
                         padding: 1px 6px;
                         border-radius: 9999px;
