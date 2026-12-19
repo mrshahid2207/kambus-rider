@@ -508,6 +508,17 @@
             background: rgba(148, 163, 184, 0.16);
             border-color: rgba(148, 163, 184, 0.35);
         }
+        .eta-pill[data-state="offline"] {
+            --dot: #94a3b8;
+            color: #fecaca;
+            background: rgba(239, 68, 68, 0.18);
+            border-color: rgba(248, 113, 113, 0.45);
+        }
+        /* Bus marker when the driver's phone has stopped sending location */
+        .bus-offline {
+            filter: grayscale(1);
+            opacity: 0.55;
+        }
         @keyframes etaPing {
             0%   { transform: scale(1);   opacity: 0.7; }
             75%, 100% { transform: scale(2.6); opacity: 0; }
@@ -3017,6 +3028,7 @@
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/leaflet/leaflet-rotate.js"></script>
 <script src="vendor/qrcode.min.js"></script>
+<script src="eta-engine.js"></script>
 <script src="kambus-ui.js"></script>
 <script src="notification-center.js"></script>
 <script src="temporary-stop.js"></script>

@@ -583,7 +583,12 @@
             speedKmh = 25; // default urban school bus speed in km/h
         }
 
-        const minutes = Math.max(1, Math.ceil(distanceM / ((speedKmh * 1000) / 60)));
+        // No route line on the parent screen, so estimate road distance from the
+        // straight line (shared helper in eta-engine.js) and clamp the speed.
+        const etaLib = window.KambusEta;
+        const minutes = etaLib
+            ? etaLib.etaMinutes(distanceM * etaLib.ROAD_FACTOR, speedKmh, 0)
+            : Math.max(1, Math.ceil(distanceM / ((speedKmh * 1000) / 60)));
 
         return {
             etaText: `~${minutes} min`,
@@ -625,11 +630,14 @@
         const eta = calculateEta(busLoc, child);
 
         if (isStale) {
+            const lastSeen = window.KambusEta
+                ? window.KambusEta.lastSeenLabel(locationTime, now)
+                : "Last updated earlier";
             return {
                 dotClass: "gps-dot-stale",
-                label: "stale signal",
+                label: "bus offline",
                 textClass: "gps-text-stale",
-                subText: eta.isLive ? `${eta.etaText} • ${eta.distanceText}` : "Last updated earlier"
+                subText: eta.isLive ? `${lastSeen} • ${eta.distanceText} from stop` : lastSeen
             };
         }
 
@@ -799,6 +807,8 @@
             const [pillCls, pillText] = statusPill(child, isOff);
             const etaBlock = isOff
                 ? `<div class="pd-eta idle"><b>Skipping today's trip</b></div>`
+                : gps.label === "bus offline"
+                    ? `<div class="pd-eta idle"><b>Bus offline</b><small>${escapeHtml(gps.subText)}</small></div>`
                 : eta.isLive
                     ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`
                     : `<div class="pd-eta idle"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`;

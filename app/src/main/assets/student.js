@@ -279,10 +279,21 @@ function setEtaBanner(status, eta, isLive = false) {
     //   updating -> amber dot, slow blink (waiting for a fresh GPS fix)
     //   idle     -> grey dot, no animation (trip ended / unavailable)
     if (pillElement) {
-        pillElement.dataset.state = isLive
+        const state = isLive
             ? "live"
             : (/updat|calculat/i.test(status) ? "updating" : "idle");
+        setEtaPillState(state);
     }
+}
+
+const ETA_PILL_LABELS = { live: "Live ETA", updating: "Updating", idle: "ETA", offline: "Bus offline" };
+
+function setEtaPillState(state) {
+    const pillElement = document.getElementById("etaLivePill");
+    if (!pillElement) return;
+    pillElement.dataset.state = state;
+    const label = pillElement.querySelector(".eta-pill-label");
+    if (label) label.textContent = ETA_PILL_LABELS[state] || "ETA";
 }
 
 // ========================================================================
@@ -297,6 +308,38 @@ function isFreshLocation(timestamp) {
 
     const age = Date.now() - locationTime;
     return age >= -5000 && age <= GPS_STALE_AFTER_MS;
+}
+
+// A trip that is still active but whose GPS has gone quiet for this long is
+// treated as ended. Below it we show "Bus offline • Last seen X min ago".
+const BUS_OFFLINE_MAX_MS = 30 * 60 * 1000;
+
+function locationAgeMs(timestamp) {
+    const t = Date.parse(timestamp);
+    return Number.isFinite(t) ? Date.now() - t : Infinity;
+}
+
+function setBusMarkerOffline(isOffline) {
+    const el = busMarker?.getElement?.();
+    if (el) el.classList.toggle("bus-offline", Boolean(isOffline));
+}
+
+// Show the last known position greyed out, with how long ago it was seen,
+// instead of hiding the bus or claiming the trip ended.
+function showBusOffline(location) {
+    const latitude = Number(location?.latitude);
+    const longitude = Number(location?.longitude);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        updateBusOnMap(location);
+        setBusMarkerOffline(true);
+    }
+    const seenAt = Date.parse(location?.timestamp);
+    const label = window.KambusEta
+        ? window.KambusEta.lastSeenLabel(seenAt)
+        : "Last seen a while ago";
+    setEtaBanner("Bus offline • No signal from driver's phone", label);
+    setEtaPillState("offline");
+    updateMyStopLive(`Bus offline • ${label}`);
 }
 
 // ========================================================================
@@ -355,11 +398,24 @@ function updateEtaBanner(location) {
         assignedStop.longitude
     );
 
+    // Road distance along the drawn route (falls back to straight line x road factor).
+    const busPoint = { latitude: currentLatitude, longitude: currentLongitude };
+    const stopPoint = { latitude: Number(assignedStop.latitude), longitude: Number(assignedStop.longitude) };
+    const etaLib = window.KambusEta;
+    const road = etaLib ? etaLib.routeDistance(currentStudentRouteLatLngs, busPoint, stopPoint) : null;
+    const roadDistance = road ? road.metres : distance;
+    const stopsAhead = (etaLib && road?.onRoute)
+        ? etaLib.stopsBetween(currentStudentRouteLatLngs, busPoint, stopPoint, routeStops)
+        : 0;
+    const roadEta = speed => etaLib
+        ? etaLib.etaMinutes(roadDistance, speed, stopsAhead)
+        : Math.max(1, Math.ceil(roadDistance / (((speed || FALLBACK_SPEED_KMH) * 1000) / 60)));
+
     const distanceElement = document.getElementById("myStopDistance");
     if (distanceElement) {
         distanceElement.textContent = `Distance: ${
-            distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${Math.round(distance)} m`
-        }`;
+            roadDistance >= 1000 ? `${(roadDistance / 1000).toFixed(1)} km` : `${Math.round(roadDistance)} m`
+        } by road`;
     }
 
     const destinationLabel = `Live • On the way to ${assignedStop.name}`;
@@ -431,10 +487,11 @@ function updateEtaBanner(location) {
     }
 
     if (Number.isFinite(speedKmh) && speedKmh > 0) {
-        lastKnownSpeed = speedKmh;
+        // Smooth the speed so one slow GPS sample doesn't make the ETA jump.
+        lastKnownSpeed = etaLib ? etaLib.smoothSpeed(lastKnownSpeed, speedKmh) : speedKmh;
         stoppedSince = null;
 
-        const minutes = Math.max(1, Math.ceil(distance / ((speedKmh * 1000) / 60)));
+        const minutes = roadEta(lastKnownSpeed);
         lastMovingEtaMinutes = minutes;
         lastEtaMinutes = minutes;
 
@@ -450,7 +507,7 @@ function updateEtaBanner(location) {
 
         let baseEta = Number.isFinite(lastMovingEtaMinutes) ? lastMovingEtaMinutes : null;
         if (baseEta === null) {
-            baseEta = Math.max(1, Math.ceil(distance / ((FALLBACK_SPEED_KMH * 1000) / 60)));
+            baseEta = roadEta(null);
             lastMovingEtaMinutes = baseEta;
         }
 
@@ -463,7 +520,7 @@ function updateEtaBanner(location) {
         return;
     }
 
-    const fallbackMinutes = Math.max(1, Math.ceil(distance / ((FALLBACK_SPEED_KMH * 1000) / 60)));
+    const fallbackMinutes = roadEta(null);
     lastEtaMinutes = fallbackMinutes;
 
     setEtaBanner(destinationLabel, `~${fallbackMinutes} mins • Speed unavailable`, true);
@@ -1002,14 +1059,26 @@ async function fetchBusLocation() {
         // The backend sets is_active / active_trip / trip_status on the
         // /buses/{id}/location endpoint. If the trip has ended, remove the
         // marker immediately and do not pass stale coords to updateBusOnMap.
-        if (
+        const tripExplicitlyEnded =
             data.is_active === false ||
             data.active_trip === false ||
-            data.trip_status === "inactive" ||
-            data.latitude === null ||
-            data.latitude === undefined ||
-            !isFreshLocation(data.timestamp)
-        ) {
+            data.trip_status === "inactive";
+        const hasCoords = data.latitude !== null && data.latitude !== undefined;
+        const ageMs = locationAgeMs(data.timestamp);
+
+        if (!tripExplicitlyEnded && hasCoords && !isFreshLocation(data.timestamp) && ageMs <= BUS_OFFLINE_MAX_MS) {
+            // Trip still running but the driver's phone stopped sending.
+            showBusOffline({
+                latitude: Number(data.latitude),
+                longitude: Number(data.longitude),
+                speed: null,
+                timestamp: data.timestamp,
+                bus_id: assignedBusId
+            });
+            return;
+        }
+
+        if (tripExplicitlyEnded || !hasCoords || !isFreshLocation(data.timestamp)) {
             busTripActive = false;
             removeBusMarker();
             setEtaBanner("Trip ended", "Bus is not travelling");
@@ -1048,6 +1117,7 @@ async function fetchBusLocation() {
         busData = locationData;
         updateTemporaryMapHeading();
         updateBusOnMap(locationData);
+        setBusMarkerOffline(false);
         updateEtaBanner(locationData);
     } catch (error) {
         if (version !== studentAssignmentVersion) return;
@@ -1357,7 +1427,10 @@ async function loadStudentBus(forceRefresh = false) {
             if (isFreshLocation(initialLocation.timestamp)) {
                 busData = initialLocation;
                 updateBusOnMap(initialLocation);
+                setBusMarkerOffline(false);
                 updateEtaBanner(initialLocation);
+            } else if (locationAgeMs(initialLocation.timestamp) <= BUS_OFFLINE_MAX_MS) {
+                showBusOffline(initialLocation);
             } else {
                 removeBusMarker();
                 setEtaBanner("Trip ended", "Bus is not travelling");
