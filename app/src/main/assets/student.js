@@ -350,6 +350,18 @@ function showBusOffline(location) {
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
         updateBusOnMap(location);
         setBusMarkerOffline(true);
+        const distanceElement = document.getElementById("myStopDistance");
+        if (distanceElement && assignedStop && window.KambusEta) {
+            const road = window.KambusEta.routeDistance(
+                currentStudentRouteLatLngs,
+                { latitude, longitude },
+                { latitude: Number(assignedStop.latitude), longitude: Number(assignedStop.longitude) }
+            );
+            if (road) {
+                const m = road.metres;
+                distanceElement.textContent = `Last seen ${m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`} away`;
+            }
+        }
     }
     const seenAt = Date.parse(location?.timestamp);
     const label = window.KambusEta
