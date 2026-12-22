@@ -1488,9 +1488,8 @@
                 return;
             }
             try { localStorage.removeItem("kambus_student_dashboard"); } catch (_) {}
-            if (typeof window.loadStudentBus === "function") await window.loadStudentBus();
-            if (typeof window.loadMyStop === "function") await window.loadMyStop(true);
-            if (typeof window.loadTemporaryStopChange === "function") await window.loadTemporaryStopChange();
+            // A forced load also fetches the stop and the route again.
+            await Promise.all([window.loadStudentBus?.(true), window.loadTemporaryStopChange?.()]);
         }
 
         async function cancelActiveTempChange() {

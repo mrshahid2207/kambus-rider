@@ -259,15 +259,13 @@ describe('Unified StopSelector Component', () => {
             const origWindow = global.window;
             let postedUrl = null;
             let postedBody = null;
-            let refreshedMyStop = false;
             let refreshedTempChange = false;
             let refreshedBus = false;
 
             global.window = {
                 getToken: () => 'test-jwt-token',
-                loadMyStop: async () => { refreshedMyStop = true; },
                 loadTemporaryStopChange: async () => { refreshedTempChange = true; },
-                loadStudentBus: async () => { refreshedBus = true; }
+                loadStudentBus: async (force) => { refreshedBus = force === true; }
             };
             global.fetch = async (url, opts) => {
                 if (String(url).includes('/check-route')) {
@@ -310,9 +308,8 @@ describe('Unified StopSelector Component', () => {
 
                 assert.equal(postedUrl, 'https://api.example.test/student/temporary-stop-change');
                 assert.deepEqual(postedBody.morning_location, { stop_id: 20 });
-                assert.equal(refreshedMyStop, true, 'Should refresh loadMyStop');
                 assert.equal(refreshedTempChange, true, 'Should refresh loadTemporaryStopChange');
-                assert.equal(refreshedBus, true, 'Should refresh loadStudentBus');
+                assert.equal(refreshedBus, true, 'Should force loadStudentBus, which also reloads the stop');
                 assert.equal(instance.state.temp.activeChange.status, 'active');
             } finally {
                 global.fetch = origFetch;

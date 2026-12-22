@@ -1454,7 +1454,7 @@ let idleMapCenteredStopId = null;
 function getAssignmentDetailsKey(data) {
     return [
         data.bus_id, data.allotment_id, data.temporary_change_id, data.admin_change_id,
-        data.assignment_type, data.trip_type, data.active_trip === true, data.needs_stop_selection === true
+        data.effective_stop_id, data.assignment_type, data.trip_type, data.active_trip === true, data.needs_stop_selection === true
     ].map(v => (v === undefined || v === null ? "" : String(v))).join("|");
 }
 
@@ -1558,26 +1558,32 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         window.studentAssignment = studentAssignment;
 
         updateStudentDashboard(data);
-        if (busTripActive) idleMapCenteredStopId = null;
+        if (busTripActive) {
+            idleMapCenteredStopId = null;
+        } else {
+            // This answer already says so: do not wait for the stop, route and
+            // allotment requests below.
+            removeBusMarker();
+            setEtaBanner("Trip ended", "Bus is not travelling");
+        }
 
         const detailsKey = getAssignmentDetailsKey(data);
         const detailsStale = forceRefresh || options.forceDetails || !assignedStop ||
             detailsKey !== assignmentDetailsKey ||
             Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS;
         if (detailsStale) {
-            await loadMyStop(!assignedStop, true);
-            if (request !== studentAssignmentRequest) return false;
-            await loadRouteStops();
-            if (request !== studentAssignmentRequest) return false;
-            await loadActiveAlternativeAllotment();
+            await Promise.all([
+                loadMyStop(!assignedStop, true),
+                loadRouteStops(),
+                loadActiveAlternativeAllotment(),
+                window.loadTemporaryStopChange?.()
+            ]);
             if (request !== studentAssignmentRequest) return false;
             assignmentDetailsKey = detailsKey;
             assignmentDetailsLoadedAt = Date.now();
         }
 
         if (!busTripActive) {
-            removeBusMarker();
-
             // Centre on the stop once per idle period, not on every 5 s poll,
             // so the student can still pan the map while no trip is running.
             if (map && assignedStop && idleMapCenteredStopId !== assignedStop.id) {
@@ -1585,8 +1591,6 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
                 stopMarker?.openPopup();
                 idleMapCenteredStopId = assignedStop.id;
             }
-
-            setEtaBanner("Trip ended", "Bus is not travelling");
             return true;
         }
 
@@ -1633,6 +1637,29 @@ function updateStopCardLabel(data) {
     const evening = data && data.active_trip === true && data.trip_type === "evening";
     label.textContent = evening ? "Drop-off Stop" : "Pickup Stop";
 }
+
+// Says which trips a temporary stop covers and until when. The stop name above
+// follows the current trip, so a change for the other trip shows only here.
+function temporaryStopNote(change) {
+    if (!change || !(change.active || change.scheduled)) return "";
+    const morning = change.morning_temporary_stop_name;
+    const evening = change.evening_temporary_stop_name;
+    const until = _formatAssignmentShortDate(change.end_date);
+    const from = change.scheduled ? `from ${_formatAssignmentShortDate(change.start_date)} ` : "";
+    const when = `${from}till ${until}`;
+    if (morning && evening && morning !== evening) return `Temporary stops ${when}: morning ${morning}, evening ${evening}`;
+    if (morning && !evening) return `Temporary morning stop ${when}: ${morning}`;
+    if (evening && !morning) return `Temporary evening stop ${when}: ${evening}`;
+    return `Temporary stop ${when}: ${morning || change.temporary_stop_name || "your pinned place"}`;
+}
+
+window.renderTemporaryStopNote = function (change) {
+    const note = document.getElementById("temporaryStopNote");
+    if (!note) return;
+    const text = temporaryStopNote(change);
+    note.textContent = text;
+    note.classList.toggle("hidden", !text);
+};
 
 function setMyStopState(name, route, bus, driver, showRetry = false) {
     const fields = [
@@ -4456,12 +4483,15 @@ async function loadCampusEntitlements() {
             }
         });
         if (response.ok) {
+            const hadStopChange = hasEntitlement("temporary_stop_change");
             campusEntitlements = await response.json();
             window.campusEntitlements = campusEntitlements;
             try {
                 localStorage.setItem("kambus_campus_entitlements", JSON.stringify(campusEntitlements));
             } catch (err) {}
             applyStudentFeatureGating();
+            // The first load skips this until the plan is known.
+            if (!hadStopChange && hasEntitlement("temporary_stop_change")) window.loadTemporaryStopChange?.();
         }
     } catch (e) {
         console.warn("Could not load campus entitlements:", e);
