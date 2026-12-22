@@ -277,7 +277,7 @@ function setEtaBanner(status, eta, isLive = false) {
         labelElement.textContent = /offline/i.test(status) ? "Last seen" : "Estimated arrival";
     }
 
-    etaElement.className = "tabular-nums truncate mt-0.5";
+    etaElement.className = "tabular-nums truncate mt-0.5" + (String(main).length > 10 ? " is-text" : "");
 
     // Indicator state is handled entirely in CSS (see .eta-pill in student.html):
     //   live     -> green dot with a pulsing ring
@@ -1731,7 +1731,7 @@ function renderStudentPassQr() {
             text: String(roll).trim().toUpperCase(),
             width: 160,
             height: 160,
-            colorDark: "#0F172A",
+            colorDark: "#173541",
             colorLight: "#FFFFFF",
             correctLevel: QRCode.CorrectLevel.M
         });
@@ -2023,7 +2023,7 @@ function updateWaitRequestButton() {
         btn.className = "action-btn";
         if (icon) {
             icon.className = "shrink-0 flex items-center";
-            icon.innerHTML = '<svg class="w-4 h-4 text-amber-700" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
+            icon.innerHTML = '<svg class="w-4 h-4" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
         }
         if (text) text.innerText = "Request Wait";
     } else {
@@ -3250,11 +3250,11 @@ function renderDriverPollsList() {
     if (!pendingDriverComplaintPolls || pendingDriverComplaintPolls.length === 0) {
         container.innerHTML = `
             <div style="padding: 40px 20px; text-align: center;">
-                <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #f0fdf4; border: 1.5px solid #bbf7d0; display: flex; align-items: center; justify-content: center; color: #16a34a;">
+                <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #E4F2EB; border: 1.5px solid #BBDDCB; display: flex; align-items: center; justify-content: center; color: #256B4C;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 24px; height: 24px;"><polyline points="20 6 9 17 4 12"/></svg>
                 </div>
-                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">All Caught Up!</p>
-                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #64748b; line-height: 1.4;">No pending corroboration polls at this time.</p>
+                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #173541;">All Caught Up!</p>
+                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #52707A; line-height: 1.4;">No pending corroboration polls at this time.</p>
             </div>
         `;
         return;
@@ -3295,45 +3295,45 @@ function renderDriverPollsList() {
         const safeTime = escapeHtml(formattedTime);
 
         const timeRowHtml = formattedTime ? `
-            <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
-                <span style="font-size: 12px; font-weight: 800; color: #0f172a;">${safeTime}</span>
+            <div style="padding: 6px 10px; border-radius: 8px; background: #FAFAF8; border: 1px solid #E3E8E8; display: flex; align-items: center; gap: 6px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#52707A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span style="font-size: 12px; font-weight: 700; color: #52707A; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
+                <span style="font-size: 12px; font-weight: 800; color: #173541;">${safeTime}</span>
             </div>
         ` : '';
 
         // With no description the server sends the reason code as complaint_text.
         const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
         const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
-            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #92400e; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
+            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #8A5F0A; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
             : '';
 
         return `
-            <div id="driverPollCard_${complaintId}_${notificationId}" style="background: #ffffff; border-radius: 14px; border: 1.5px solid #e2e8f0; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: all .2s ease;">
+            <div id="driverPollCard_${complaintId}_${notificationId}" style="background: #ffffff; border-radius: 14px; border: 1.5px solid #E3E8E8; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: all .2s ease;">
                 ${timeRowHtml}
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Driver</p>
-                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #FAFAF8; border: 1px solid #E3E8E8;">
+                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #52707A; text-transform: uppercase;">Driver</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #173541; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
                     </div>
-                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Bus</p>
-                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #FAFAF8; border: 1px solid #E3E8E8;">
+                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #52707A; text-transform: uppercase;">Bus</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #173541; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
                     </div>
                 </div>
 
-                <div style="border-radius: 10px; border: 1.5px solid #fde68a; background: #fffbeb; padding: 8px 12px;">
-                    <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #92400e; text-transform: uppercase;">Reported Issue</p>
-                    <p style="margin: 0; font-size: 12px; font-weight: 800; color: #78350f;">${safeDisplayText}</p>
+                <div style="border-radius: 10px; border: 1.5px solid #EBD9AE; background: #FBF1DC; padding: 8px 12px;">
+                    <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #8A5F0A; text-transform: uppercase;">Reported Issue</p>
+                    <p style="margin: 0; font-size: 12px; font-weight: 800; color: #8A5F0A;">${safeDisplayText}</p>
                     ${descHtml}
                 </div>
 
-                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #0f172a; text-align: center;">Have you faced the same problem?</p>
+                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #173541; text-align: center;">Have you faced the same problem?</p>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                     <button type="button"
-                        style="padding: 10px 0; border: none; border-radius: 10px; background: #be123c; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(190,18,60,0.25); transition: opacity .15s ease;"
+                        style="padding: 10px 0; border: none; border-radius: 10px; background: #B02A34; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(190,18,60,0.25); transition: opacity .15s ease;"
                         onclick="answerDriverPollFromList(${complaintId}, ${notificationId}, 'yes', this)">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;"><polyline points="20 6 9 17 4 12"/></svg>
                         Yes
@@ -3657,16 +3657,16 @@ window.setComplaintTargetType = async function(type) {
         if (driverBtn) {
             driverBtn.classList.add("active");
             driverBtn.setAttribute("aria-selected", "true");
-            driverBtn.style.background = "#DC2626";
+            driverBtn.style.background = "#173541";
             driverBtn.style.color = "#ffffff";
             driverBtn.style.fontWeight = "700";
-            driverBtn.style.boxShadow = "0 2px 6px rgba(220, 38, 38, 0.25)";
+            driverBtn.style.boxShadow = "none";
         }
         if (studentBtn) {
             studentBtn.classList.remove("active");
             studentBtn.setAttribute("aria-selected", "false");
             studentBtn.style.background = "transparent";
-            studentBtn.style.color = "#6B7280";
+            studentBtn.style.color = "#52707A";
             studentBtn.style.fontWeight = "600";
             studentBtn.style.boxShadow = "none";
         }
@@ -3677,16 +3677,16 @@ window.setComplaintTargetType = async function(type) {
         if (studentBtn) {
             studentBtn.classList.add("active");
             studentBtn.setAttribute("aria-selected", "true");
-            studentBtn.style.background = "#DC2626";
+            studentBtn.style.background = "#173541";
             studentBtn.style.color = "#ffffff";
             studentBtn.style.fontWeight = "700";
-            studentBtn.style.boxShadow = "0 2px 6px rgba(220, 38, 38, 0.25)";
+            studentBtn.style.boxShadow = "none";
         }
         if (driverBtn) {
             driverBtn.classList.remove("active");
             driverBtn.setAttribute("aria-selected", "false");
             driverBtn.style.background = "transparent";
-            driverBtn.style.color = "#6B7280";
+            driverBtn.style.color = "#52707A";
             driverBtn.style.fontWeight = "600";
             driverBtn.style.boxShadow = "none";
         }
@@ -4073,7 +4073,7 @@ function updateMissedBusButtonUI() {
                 change.type = "button";
                 change.id = "btnAltBusChange";
                 change.textContent = "Change stop or bus";
-                change.style.cssText = "border:none;background:none;padding:0;color:#166534;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
+                change.style.cssText = "border:none;background:none;padding:0;color:#256B4C;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
                 change.addEventListener("click", openAltBusChangeModal);
                 subtitle.appendChild(change);
             }
@@ -4085,7 +4085,7 @@ function updateMissedBusButtonUI() {
     button.classList.remove("hidden");
     button.disabled = false;
     button.className = "action-btn";
-    button.innerHTML = `<svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
+    button.innerHTML = `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
     if (subtitle) subtitle.classList.add("hidden");
 }
 
@@ -4293,7 +4293,7 @@ function renderAltBusChangeOptions(box, data) {
     }
     for (const option of options) {
         const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #e2e8f0;";
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #E3E8E8;";
         const text = document.createElement("span");
         text.style.cssText = "font-size:12px;";
         text.textContent = option.eligible
@@ -4654,7 +4654,7 @@ async function loadAdminMessageHistory() {
                 <div class="space-y-1.5 text-xs">
                     <!-- Student message bubble -->
                     <div class="flex flex-col items-end">
-                        <div class="bg-[#17333f] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
+                        <div class="bg-[#173541] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
                             <div class="flex items-center justify-between gap-2 text-xs text-teal-300">
                                 <span class="font-bold uppercase tracking-wider">${isBus ? 'Bus Query' : 'General'}</span>
                                 <span>${escapeHtml(timeStr)}</span>
@@ -5219,7 +5219,7 @@ window.loadPermanentStopStatus = async function() {
                 stopDisplay = parts.join(" | ");
             }
             if (data.selected_latitude && data.selected_longitude) {
-                stopDisplay += ` <span class="text-xs text-slate-500 font-mono">(📍 ${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
+                stopDisplay += ` <span class="text-xs text-slate-500 ">(${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
             }
 
             if (data.status === "pending_admin_approval" || data.is_pending) {

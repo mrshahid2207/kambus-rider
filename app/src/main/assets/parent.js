@@ -18,18 +18,18 @@
         {
             id: "blue",
             name: "Blue",
-            primary: "#2563eb",
+            primary: "#2F6690",
             secondary: "#1d4ed8",
             bgLight: "#eff6ff",
             border: "#bfdbfe",
-            text: "#1e40af",
+            text: "#173541",
             badgeBg: "#dbeafe",
             badgeText: "#1e40af"
         },
         {
             id: "emerald",
             name: "Emerald",
-            primary: "#059669",
+            primary: "#256B4C",
             secondary: "#047857",
             bgLight: "#ecfdf5",
             border: "#a7f3d0",
@@ -40,7 +40,7 @@
         {
             id: "amber",
             name: "Amber",
-            primary: "#d97706",
+            primary: "#9A6A12",
             secondary: "#b45309",
             bgLight: "#fffbeb",
             border: "#fde68a",
@@ -51,7 +51,7 @@
         {
             id: "purple",
             name: "Purple",
-            primary: "#7c3aed",
+            primary: "#6B5B95",
             secondary: "#6d28d9",
             bgLight: "#f5f3ff",
             border: "#ddd6fe",
@@ -62,7 +62,7 @@
         {
             id: "rose",
             name: "Rose",
-            primary: "#e11d48",
+            primary: "#A8485A",
             secondary: "#be123c",
             bgLight: "#fff1f2",
             border: "#fecdd3",
@@ -73,7 +73,7 @@
         {
             id: "teal",
             name: "Teal",
-            primary: "#0d9488",
+            primary: "#2E7D7A",
             secondary: "#0f766e",
             bgLight: "#f0fdfa",
             border: "#99f6e4",
@@ -84,7 +84,7 @@
         {
             id: "orange",
             name: "Orange",
-            primary: "#ea580c",
+            primary: "#B5562B",
             secondary: "#c2410c",
             bgLight: "#fff7ed",
             border: "#fed7aa",
@@ -95,7 +95,7 @@
         {
             id: "indigo",
             name: "Indigo",
-            primary: "#4f46e5",
+            primary: "#4F5D95",
             secondary: "#4338ca",
             bgLight: "#eef2ff",
             border: "#c7d2fe",
@@ -517,7 +517,7 @@
                     <div class="stop-marker-bubble" style="border-color:${color.primary};color:${color.primary};">
                         <svg style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;" viewBox="0 0 24 24"><use href="icons.svg#icon-map-pin"/></svg>
                     </div>
-                    <span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.95);color:#0f172a;padding:1px 5px;border-radius:3px;border:1px solid #cbd5e1;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-top:2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    <span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.95);color:#173541;padding:1px 5px;border-radius:3px;border:1px solid #CBD6D9;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-top:2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                         ${escapeHtml(stopName || childName + "'s Stop")}
                     </span>
                 </div>
@@ -930,8 +930,8 @@
                 marker.bindPopup(`
                     <div style="font-family:sans-serif;padding:2px;">
                         <strong style="color:#173541;font-size:13px;">Bus ${escapeHtml(group.busNumber)}</strong>
-                        <p style="margin:4px 0 0;font-size:12px;color:#475569;">Assigned to: ${escapeHtml(childNames.join(", "))}</p>
-                        <p style="margin:2px 0 0;font-size:12px;color:#059669;">Speed: ${Math.round(loc.speed || 0)} km/h</p>
+                        <p style="margin:4px 0 0;font-size:12px;color:#52707A;">Assigned to: ${escapeHtml(childNames.join(", "))}</p>
+                        <p style="margin:2px 0 0;font-size:12px;color:#256B4C;">Speed: ${Math.round(loc.speed || 0)} km/h</p>
                     </div>
                 `);
                 busMarkers[busId] = marker;
