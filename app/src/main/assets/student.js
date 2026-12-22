@@ -348,6 +348,7 @@ function setBusMarkerOffline(isOffline) {
 // Show the last known position greyed out, with how long ago it was seen,
 // instead of hiding the bus or claiming the trip ended.
 function showBusOffline(location) {
+    showTraffic(null);
     const latitude = Number(location?.latitude);
     const longitude = Number(location?.longitude);
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
@@ -532,6 +533,18 @@ function updateEtaBanner(location) {
         const waitPlace = location.wait_stop_name ? `at ${location.wait_stop_name}` : "at an earlier stop";
         setEtaBanner(`${destinationLabel} • Bus waiting ${waitPlace}`, `~${etaWithWait} mins`, true);
         updateMyStopLive(`~${etaWithWait} mins`);
+        return;
+    }
+
+    // Best estimate: the server knows how long each road usually takes and how
+    // slow it is right now. Without that, work it out from distance and speed.
+    const trafficEta = window.KambusTraffic?.stopEta(location.traffic, assignedStop.id) ?? null;
+    if (trafficEta !== null) {
+        stoppedSince = null;
+        lastMovingEtaMinutes = trafficEta;
+        lastEtaMinutes = trafficEta;
+        setEtaBanner(destinationLabel, `~${trafficEta} mins`, true);
+        updateMyStopLive(`~${trafficEta} mins`);
         return;
     }
 
@@ -1003,7 +1016,26 @@ const busIcon = L.divIcon({
     iconAnchor: [21, 21]
 });
 
+// The slow stretches on the map and the delay line under the arrival time.
+let trafficLayer = null;
+function showTraffic(traffic) {
+    const lib = window.KambusTraffic;
+    if (!lib) return;
+    const note = document.getElementById("trafficNote");
+    if (note) {
+        const text = lib.label(traffic);
+        const label = note.querySelector("span");
+        if (label && label.textContent !== text) label.textContent = text;
+        note.classList.toggle("hidden", !text);
+        note.classList.toggle("is-heavy", traffic?.level === "heavy");
+    }
+    if (typeof L === "undefined" || !map) return;
+    if (!trafficLayer) trafficLayer = L.layerGroup().addTo(map);
+    lib.draw(L, trafficLayer, traffic);
+}
+
 function removeBusMarker() {
+    showTraffic(null);
     if (busMarker && map) {
         map.removeLayer(busMarker);
     }
@@ -1166,6 +1198,7 @@ async function fetchBusLocation() {
             wait_stop_id: data.wait_stop_id ?? null,
             wait_stop_name: data.wait_stop_name ?? null,
             wait_minutes: data.wait_minutes ?? null,
+            traffic: data.traffic ?? null,
             stop_passed: data.stop_passed === true || studentStopPassed
         };
 
@@ -1181,6 +1214,7 @@ async function fetchBusLocation() {
         if (typeof window.updateTemporaryMapHeading === "function") window.updateTemporaryMapHeading();
         updateBusOnMap(locationData);
         setBusMarkerOffline(false);
+        showTraffic(locationData.traffic);
         updateEtaBanner(locationData);
     } catch (error) {
         if (version !== studentAssignmentVersion) return;
@@ -1350,6 +1384,7 @@ function applyStopDataFromPayload(stopData) {
     }
 
     assignedStop = {
+        id: stopData.stop_id,   // the arrival and wait code compares with this
         stop_id: stopData.stop_id,
         name: stopData.stop_name || stopData.name || "Assigned Stop",
         latitude: Number(stopData.latitude),
@@ -2756,6 +2791,21 @@ if (typeof KambusNotify !== "undefined") {
                         });
                     }
                     showStudentDetourAlert(data.message, data.delay_minutes, data);
+                    window.KambusNotificationCenter?.refresh();
+                    return;
+                }
+
+                // The arrival card shows the delay itself; this is the heads-up.
+                if (data.type === "delay_alert") {
+                    if (typeof KambusNotify !== "undefined") {
+                        KambusNotify.notify({
+                            type: "warning",
+                            title: data.title || "Your bus is delayed",
+                            message: data.message,
+                            duration: 7000
+                        });
+                    }
+                    scheduleWsBusRefresh();
                     window.KambusNotificationCenter?.refresh();
                     return;
                 }

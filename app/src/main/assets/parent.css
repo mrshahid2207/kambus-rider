@@ -444,3 +444,7 @@ input, textarea, .pd-kv, .pd-who b, .pd-facts b, .pd-ev time, .copyable, .select
 @media(max-width:899px){.pd-live{grid-template-columns:minmax(0,1fr)}}
 .pd-eta .journey{min-width:0;box-sizing:border-box}
 @media(max-width:380px){#map .leaflet-control-attribution{font-size:9px}}
+
+.pd-delay{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#fdf0d9;color:#7a4a06;font-size:14px;font-weight:600}
+.pd-delay.is-heavy{background:#fbe3e1;color:#8f2a23}
+.pd-delay svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2}

@@ -131,6 +131,7 @@
     let busMarkers = {}; // bus_id -> L.Marker
     let stopMarkers = {}; // child_id -> L.Marker
     let routePolylines = {}; // child_id -> L.Polyline
+    const trafficLayers = {};   // bus id -> slow stretches on the map
 
     // --------------------------------------------------------------------
     // Utility Functions
@@ -593,7 +594,8 @@
         // No route line on the parent screen, so estimate road distance from the
         // straight line (shared helper in eta-engine.js) and clamp the speed.
         const etaLib = window.KambusEta;
-        const minutes = etaLib
+        const trafficEta = window.KambusTraffic?.stopEta(busLoc.traffic, child.stop_id) ?? null;
+        const minutes = trafficEta !== null ? trafficEta : etaLib
             ? etaLib.etaMinutes(distanceM * etaLib.ROAD_FACTOR, speedKmh, 0)
             : Math.max(1, Math.ceil(distanceM / ((speedKmh * 1000) / 60)));
 
@@ -831,6 +833,10 @@
                 : eta.isLive
                     ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small>${journeyLine(eta.etaText)}</div>`
                     : `<div class="pd-eta idle"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`;
+            const traffic = eta.isLive && !isOff && gps.label !== "bus offline" ? busLoc.traffic : null;
+            const delayText = window.KambusTraffic?.label(traffic) || "";
+            const delayBlock = delayText
+                ? `<div class="pd-delay ${traffic.level === "heavy" ? "is-heavy" : ""}"><svg aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>${escapeHtml(delayText)}</div>` : "";
             return `
             <article class="pd-card ${selectedChildIndex === index ? "sel" : ""} ${isOff ? "off" : ""}" id="childCard-${cardKey}"
                      data-child-id="${cardKey}" style="--c:${color.primary}" tabindex="0"
@@ -842,6 +848,7 @@
                     <span class="pd-pill ${pillCls}">${escapeHtml(pillText)}</span>
                 </div>
                 ${etaBlock}
+                ${delayBlock}
                 <div class="pd-gps"><span class="gps-dot ${gps.dotClass}"></span><span class="${gps.textClass}">${escapeHtml(gps.label)}</span></div>
                 <div class="pd-facts">
                     <div><span>Route</span><b>${escapeHtml(child.route_name || "Standard route")}</b></div>
@@ -945,6 +952,18 @@
                 busMarkers[busId] = marker;
             }
         });
+
+        // Slow stretches of road on the way
+        if (typeof KambusTraffic !== "undefined") {
+            Object.keys(trafficLayers).forEach(id => {
+                if (!hasValidCoords(busLocations[id])) KambusTraffic.draw(L, trafficLayers[id], null);
+            });
+            Object.keys(busLocations).forEach(id => {
+                if (!hasValidCoords(busLocations[id])) return;
+                trafficLayers[id] = trafficLayers[id] || L.layerGroup().addTo(map);
+                KambusTraffic.draw(L, trafficLayers[id], busLocations[id].traffic);
+            });
+        }
 
         // 2. Update Stop Markers & Polylines per child
         linkedChildren.forEach((child, index) => {
