@@ -138,11 +138,28 @@ window.executeStudentLogout = executeStudentLogout;
 })();
 
 // Authoritative College Coordinates (fallback default)
-const COLLEGE_LOCATION = {
+// One object for every map in the app: temporary-stop.js creates it first.
+const COLLEGE_LOCATION = window.COLLEGE_LOCATION || {
     latitude: 18.054145359568437,
     longitude: 79.53558731724873,
     name: "College"
 };
+window.COLLEGE_LOCATION = COLLEGE_LOCATION;
+
+/** The college as a list of map points: empty while nobody has placed it. */
+function collegePoints() {
+    return COLLEGE_LOCATION.unknown ? [] : [{ latitude: COLLEGE_LOCATION.latitude, longitude: COLLEGE_LOCATION.longitude }];
+}
+
+function applyCollegeLocation(place) {
+    if (place === undefined) return;  // older server
+    COLLEGE_LOCATION.unknown = !(place?.latitude && place?.longitude);
+    if (!COLLEGE_LOCATION.unknown) {
+        COLLEGE_LOCATION.latitude = Number(place.latitude);
+        COLLEGE_LOCATION.longitude = Number(place.longitude);
+    }
+    updateCollegeMarker();
+}
 
 // ========================================================================
 // GLOBAL VARIABLES
@@ -678,6 +695,7 @@ function updateCollegeMarker() {
         map.removeLayer(collegeMarker);
         collegeMarker = null;
     }
+    if (COLLEGE_LOCATION.unknown) return;
 
     const collegeIcon = L.divIcon({
         className: "",
@@ -732,10 +750,7 @@ async function loadRouteStops() {
         if (version !== studentAssignmentVersion) return;
         routeStops = Array.isArray(data.stops) ? data.stops : [];
         currentRouteStopsTripType = data.trip_type || (data.is_evening ? "evening" : "morning");
-        if (data.college_location?.latitude && data.college_location?.longitude) {
-            COLLEGE_LOCATION.latitude = Number(data.college_location.latitude);
-            COLLEGE_LOCATION.longitude = Number(data.college_location.longitude);
-        }
+        applyCollegeLocation(data.college_location);
         temporaryMyBusStops = Array.isArray(data.map_stops) ? data.map_stops : routeStops;
         routeStopsBusId = data.bus_id ?? null;
         window.routeStops = routeStops;
@@ -798,7 +813,7 @@ async function fetchAndDrawStudentRoute(force = false) {
         // Evening: College -> Stop N -> ... -> Stop 2 -> Stop 1
         const waypoints = isEvening
             ? [
-                { latitude: COLLEGE_LOCATION.latitude, longitude: COLLEGE_LOCATION.longitude },
+                ...collegePoints(),
                 ...sortedStops.map(s => ({
                     latitude: Number(s.latitude),
                     longitude: Number(s.longitude)
@@ -809,10 +824,7 @@ async function fetchAndDrawStudentRoute(force = false) {
                     latitude: Number(s.latitude),
                     longitude: Number(s.longitude)
                 })),
-                {
-                    latitude: COLLEGE_LOCATION.latitude,
-                    longitude: COLLEGE_LOCATION.longitude
-                }
+                ...collegePoints()
               ];
 
         if (waypoints.length < 2) return;
@@ -1950,7 +1962,7 @@ function recenterMap() {
         return;
     }
 
-    if (COLLEGE_LOCATION) {
+    if (!COLLEGE_LOCATION.unknown) {
         map.setView([COLLEGE_LOCATION.latitude, COLLEGE_LOCATION.longitude], 14, { animate: true });
     }
 
@@ -5016,9 +5028,14 @@ window.openStudentProfileModal = async function() {
         if (nameInput) nameInput.value = profile.name || "";
         if (phoneInput) phoneInput.value = profile.phone || "";
         if (emailInput) emailInput.value = profile.email || "";
-        if (genderSelect) genderSelect.value = profile.gender || "";
+        if (genderSelect) {
+            genderSelect.value = profile.gender || "";
+            genderSelect.disabled = Boolean(profile.gender);
+        }
+        document.getElementById("profileGenderNote")?.classList.toggle("hidden", !profile.gender);
         if (deptInput) deptInput.value = profile.department || "";
         if (passInput) passInput.value = "";
+        window.updateCurrentPasswordField();
 
         if (rollBadge) rollBadge.textContent = profile.roll_number || "--";
         if (busDisplay) busDisplay.textContent = formatProfileBusDisplay(profile);
@@ -5040,6 +5057,55 @@ window.openStudentProfileModal = async function() {
     }
 };
 
+/** The current password is asked for only when the password or email changes. */
+window.updateCurrentPasswordField = function() {
+    const email = (document.getElementById("profileEmail")?.value || "").trim().toLowerCase();
+    const saved = (cachedStudentProfile?.email || "").trim().toLowerCase();
+    const needed = Boolean(document.getElementById("profilePassword")?.value) || (Boolean(cachedStudentProfile) && email !== saved);
+    const input = document.getElementById("profileCurrentPassword");
+    document.getElementById("profileCurrentPasswordRow")?.classList.toggle("hidden", !needed);
+    if (input) {
+        input.required = needed;
+        if (!needed) input.value = "";
+    }
+    return needed;
+};
+
+function showProfileMessage(ok, text) {
+    const alertEl = document.getElementById("profileAlert");
+    if (!alertEl) return;
+    alertEl.className = ok
+        ? "p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 block border border-emerald-200"
+        : "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
+    alertEl.textContent = text;
+    alertEl.scrollIntoView?.({ block: "nearest" });
+}
+
+window.sendProfileResetLink = async function() {
+    const profile = cachedStudentProfile;
+    if (!profile) return;
+    if (!profile.email) {
+        showProfileMessage(false, "Your account has no email address yet. Please contact the transport office.");
+        return;
+    }
+    const btn = document.getElementById("btnProfileResetLink");
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`${API_BASE}/auth/student/forgot-password`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ identifier: profile.roll_number, campus_id: profile.campus_id })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please try again in a few moments.");
+        showProfileMessage(true, `We sent a reset link to ${profile.email}.`);
+    } catch (err) {
+        showProfileMessage(false, err.message || "Please try again in a few moments.");
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
 window.closeStudentProfileModal = function() {
     const modal = document.getElementById("studentProfileModal");
     if (modal) modal.classList.add("hidden");
@@ -5056,15 +5122,27 @@ window.submitStudentProfile = async function(event) {
     const name = document.getElementById("profileName")?.value.trim();
     const phone = document.getElementById("profilePhone")?.value.trim();
     const email = document.getElementById("profileEmail")?.value.trim();
-    const gender = document.getElementById("profileGender")?.value;
+    const genderSelect = document.getElementById("profileGender");
+    const gender = genderSelect?.disabled ? null : genderSelect?.value;
     const department = document.getElementById("profileDepartment")?.value.trim();
     const password = document.getElementById("profilePassword")?.value;
+    const currentPassword = document.getElementById("profileCurrentPassword")?.value;
 
     if (!name || !phone) {
         if (alertEl) {
             alertEl.className = "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
             alertEl.textContent = "Name and Phone Number are required.";
         }
+        return;
+    }
+
+    if (password && password.length < 6) {
+        showProfileMessage(false, "The new password needs at least 6 characters.");
+        return;
+    }
+    if (window.updateCurrentPasswordField() && !currentPassword) {
+        showProfileMessage(false, "Enter your current password to change your password or email.");
+        document.getElementById("profileCurrentPassword")?.focus();
         return;
     }
 
@@ -5077,13 +5155,12 @@ window.submitStudentProfile = async function(event) {
         const payload = {
             name,
             phone,
-            email: email || null,
+            email: email ?? null,
             gender: gender || null,
             department: department || null
         };
-        if (password && password.length >= 6) {
-            payload.password = password;
-        }
+        if (password) payload.password = password;
+        if (currentPassword) payload.current_password = currentPassword;
 
         const res = await fetch(`${API_BASE}/student/profile`, {
             method: "PUT",
@@ -5096,7 +5173,13 @@ window.submitStudentProfile = async function(event) {
 
         const data = await res.json();
         if (!res.ok) {
-            throw new Error(data.detail || "Failed to update profile.");
+            throw new Error(typeof data.detail === "string" ? data.detail : data.message || "Failed to update profile.");
+        }
+
+        if (data.sign_in_again) {
+            showProfileMessage(true, "Password changed. Please sign in with your new password.");
+            setTimeout(() => executeStudentLogout({ skipBackend: true, reason: "password_changed" }), 1600);
+            return;
         }
 
         if (alertEl) {
@@ -5649,8 +5732,7 @@ async function drawPermRoutePolyline(stops) {
         .sort((a, b) => Number(a.stop_order || 0) - Number(b.stop_order || 0));
     if (validStops.length < 2) return;
 
-    const COLLEGE = window.COLLEGE_LOCATION || { latitude: 18.054145, longitude: 79.535587 };
-    let waypoints = [...validStops, COLLEGE];
+    let waypoints = [...validStops, ...collegePoints()];
     if (permStopDirection === "evening") {
         waypoints.reverse();
     }
@@ -5716,7 +5798,7 @@ window.initPermStopPickerMap = function() {
         return;
     }
 
-    const COLLEGE = window.COLLEGE_LOCATION || { latitude: 18.054145, longitude: 79.535587 };
+    const COLLEGE = COLLEGE_LOCATION;
     permStopPickerMap = L.map("permStopPickerMap", {
         zoomControl: true,
         attributionControl: false

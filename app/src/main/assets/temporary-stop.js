@@ -49,7 +49,7 @@
         return element.innerHTML;
     }
 
-    const COLLEGE_LOCATION = window.COLLEGE_LOCATION || { latitude: 18.054145359568437, longitude: 79.53558712768555, name: "College Campus" };
+    const COLLEGE_LOCATION = window.COLLEGE_LOCATION || { latitude: 18.054145359568437, longitude: 79.53558712768555, name: "College" };
     window.COLLEGE_LOCATION = COLLEGE_LOCATION;
 
     // Module State
@@ -120,8 +120,9 @@
 
     function getTemporaryRouteWaypoints(stops) {
         const waypoints = [...stops.filter(stop =>
+            COLLEGE_LOCATION.unknown ||
             Math.abs(Number(stop.latitude) - COLLEGE_LOCATION.latitude) >= 0.0001 ||
-            Math.abs(Number(stop.longitude) - COLLEGE_LOCATION.longitude) >= 0.0001), COLLEGE_LOCATION];
+            Math.abs(Number(stop.longitude) - COLLEGE_LOCATION.longitude) >= 0.0001), ...(COLLEGE_LOCATION.unknown ? [] : [COLLEGE_LOCATION])];
         return temporaryStopDirection === "evening" ? waypoints.reverse() : waypoints;
     }
 
@@ -619,7 +620,7 @@
         if (!container) return;
 
         const effectiveAssignedStop = currentTemporaryContext?.assignedStop || window.assignedStop;
-        let centre = [18.054145, 79.535587];
+        let centre = [COLLEGE_LOCATION.latitude, COLLEGE_LOCATION.longitude];
         if (effectiveAssignedStop?.latitude && effectiveAssignedStop?.longitude) {
             centre = [effectiveAssignedStop.latitude, effectiveAssignedStop.longitude];
         } else if (routeStops?.length > 0 && routeStops[0].latitude) {

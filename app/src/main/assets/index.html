@@ -882,6 +882,23 @@
     </div>
 </div>
 
+<!-- Forgot Password Modal -->
+<div id="forgotModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: rgba(20, 40, 58, 0.65); backdrop-filter: blur(2px);" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-xl max-h-[90vh] overflow-y-auto" style="border-radius: 20px;">
+        <div class="flex items-center justify-between mb-2">
+            <h3 id="forgotTitle" class="text-lg font-bold text-navy" style="font-size: 18px; color: #173541;">Forgot your password?</h3>
+            <button type="button" onclick="closeForgotModal()" aria-label="Close" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #52707A;">&times;</button>
+        </div>
+        <p style="font-size: 14px; color: #173541; margin: 0 0 12px;">We will email a reset link to the address saved on your account.</p>
+        <form id="forgotForm" onsubmit="submitForgotPassword(event)" novalidate>
+            <label for="forgotId" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Roll number or email</label>
+            <input type="text" id="forgotId" required maxlength="120" autocomplete="username" autocapitalize="off" spellcheck="false" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+            <div id="forgotMsg" class="hidden" role="status" style="font-size: 13px; padding: 10px; border-radius: 10px; margin-top: 12px;"></div>
+            <button type="submit" id="btnForgotSubmit" class="w-full cursor-pointer" style="min-height: 48px; margin-top: 18px; border: 0; border-radius: 12px; background: #173541; color: #ffffff; font-size: 15px; font-weight: 600; width: 100%;">Email me a link</button>
+        </form>
+    </div>
+</div>
+
 <!-- Student Email Verification Modal -->
 <div id="verifyModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: rgba(20, 40, 58, 0.65); backdrop-filter: blur(2px);" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-xl max-h-[90vh] overflow-y-auto" style="border-radius: 20px;">
@@ -1384,7 +1401,56 @@
     }
 
     function handleForgotPassword() {
-        notifyUser("info", "Password Reset", "Please contact your campus transport administrator to reset your password.");
+        if (currentRole === "parent") {
+            notifyUser("info", "Password Reset", "Please contact your transport office to reset your password.");
+            return;
+        }
+        document.getElementById("forgotId").value = document.getElementById("username").value.trim();
+        setForgotMessage("", "");
+        document.getElementById("forgotModal").classList.remove("hidden");
+        setTimeout(() => document.getElementById("forgotId").focus(), 50);
+    }
+
+    function closeForgotModal() {
+        document.getElementById("forgotModal")?.classList.add("hidden");
+    }
+
+    function setForgotMessage(kind, text) {
+        const msg = document.getElementById("forgotMsg");
+        msg.textContent = text;
+        msg.classList.toggle("hidden", !text);
+        msg.style.display = text ? "block" : "none";
+        msg.style.background = kind === "ok" ? "#e4f2eb" : "#FBE6E7";
+        msg.style.color = kind === "ok" ? "#256b4c" : "#8E1F28";
+    }
+
+    async function submitForgotPassword(event) {
+        event.preventDefault();
+        const identifier = document.getElementById("forgotId").value.trim();
+        if (!identifier) return setForgotMessage("error", "Enter your roll number or email.");
+        const btn = document.getElementById("btnForgotSubmit");
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+        try {
+            const res = await fetch(`${API_BASE}/auth/student/forgot-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ identifier })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setForgotMessage("error", res.status === 404
+                    ? "Please contact your transport office to reset your password."
+                    : readableDetail(data.detail) || "Please try again in a few moments.");
+                return;
+            }
+            setForgotMessage("ok", data.message);
+        } catch (_) {
+            setForgotMessage("error", "Please check your internet connection and try again.");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Email me a link";
+        }
     }
 
     async function handleLogin(e) {
