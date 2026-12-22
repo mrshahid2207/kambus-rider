@@ -185,11 +185,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             javaScriptEnabled = true
             mediaPlaybackRequiresUserGesture = false
             domStorageEnabled = true
-            allowFileAccess = true
-            allowContentAccess = true
-            allowFileAccessFromFileURLs = true
-            allowUniversalAccessFromFileURLs = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            // Pages are served by WebViewAssetLoader from
+            // https://appassets.androidplatform.net/assets/, so no file:// or
+            // content:// access is needed, and plain-http subresources are refused.
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             useWideViewPort = false
             loadWithOverviewMode = false
             // Let riders pinch to zoom (no on-screen +/- buttons).
@@ -344,7 +345,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        webView.loadUrl("file:///android_asset/splash.html")
+        webView.loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/splash.html")
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -358,6 +359,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     webView.evaluateJavascript(
                         """
                         (function () {
+                          if (typeof window.kambusHandleBack === 'function') {
+                            return window.kambusHandleBack() ? 'closed' : 'root';
+                          }
                           var drawer = document.getElementById('studentMenuDrawer');
                           if (drawer && !drawer.classList.contains('hidden')) {
                             if (typeof window.closeStudentMenuDrawer === 'function') {
@@ -367,7 +371,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                             return 'closed';
                           }
-                          var ids = ['verifyModal', 'signupModal', 'logoutConfirmModal', 'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'permanentStopModal', 'temporaryStopModal', 'waitModal', 'notTravellingModal', 'passModal', 'missedBusModal'];
+                          var ids = ['verifyModal', 'signupModal', 'logoutConfirmModal', 'driverComplaintModal', 'messageAdminModal', 'studentProfileModal', 'permanentStopModal', 'temporaryStopModal', 'waitModal', 'notTravellingModal', 'passModal', 'missedBusModal', 'stopSelectorModal', 'driverPollsModal'];
                           for (var i = 0; i < ids.length; i++) {
                             var element = document.getElementById(ids[i]);
                             if (element && !element.classList.contains('hidden')) {

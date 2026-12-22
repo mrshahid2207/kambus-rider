@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/parent.js'), 'utf8');
-const MAIN_ACTIVITY = fs.readFileSync(path.join(__dirname, 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/parent.js'), 'utf8');
+const MAIN_ACTIVITY = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/java/com/example/kambus/MainActivity.kt'), 'utf8');
 
 function extractFunc(src, name) {
     const start = src.search(new RegExp(`(async )?function ${name}\\(`));
@@ -25,6 +25,7 @@ function sandbox(funcs, extra = {}) {
         var linkedChildren = []; var busLocations = {}; var tripHistoryData = null;
         var historyFilterChildId = "all"; var map = null;
         var busMarkers = {}; var stopMarkers = {}; var routePolylines = {};
+        var hasFittedInitialView = false; var MAP_FIT_PADDING = {};
         function getChildColor(i) { return { primary: '#' + i, text: '#' + i }; }
         function escapeHtml(s) { return String(s == null ? '' : s); }
         function formatBusLabel(b) { return b ? 'Bus ' + b : 'Bus'; }
@@ -101,12 +102,47 @@ describe('Parent map clean-up', () => {
         const layers = new Set();
         const mk = p => ({ p, setLatLng(x) { this.p = x; }, setLatLngs(x) { this.p = x; }, setIcon() {},
             bindPopup() { return this; }, addTo() { layers.add(this); return this; } });
-        const ctx = sandbox(['hasValidCoords', 'updateMapVisuals'], { L: { marker: mk, polyline: mk } });
-        ctx.__set('map', { removeLayer: l => layers.delete(l) });
-        return { ctx, layers };
+        const views = [];
+        const ctx = sandbox(['hasValidCoords', 'updateMapVisuals', 'hasMapPoints', 'fitAllMarkers'],
+            { L: { marker: mk, polyline: mk, latLngBounds: pts => pts } });
+        ctx.__set('map', {
+            removeLayer: l => layers.delete(l), invalidateSize() {},
+            setView: (p, z) => views.push({ center: JSON.parse(JSON.stringify(p)), zoom: z }),
+            fitBounds: (pts) => views.push({ bounds: JSON.parse(JSON.stringify(pts)) }),
+        });
+        return { ctx, layers, views };
     }
     const child = bus => ({ id: 1, name: 'Kid', bus_id: bus, bus_number: 'B-' + bus, stop_name: 'Home', stop_latitude: 17.51, stop_longitude: 78.52 });
     const live = { latitude: 17.5, longitude: 78.5, speed: 20 };
+
+    test('the map is fitted to the bus and the stop when they are first known', () => {
+        const { ctx, views } = setup();
+        ctx.updateMapVisuals();                       // no children yet: default view kept
+        assert.equal(views.length, 0);
+        ctx.__set('linkedChildren', [child(1)]);
+        ctx.__set('busLocations', { 1: live });
+        ctx.updateMapVisuals();
+        assert.equal(views.length, 1);
+        assert.deepEqual(views[0].bounds, [[17.5, 78.5], [17.51, 78.52]]);
+    });
+
+    test('after the first fit the parent keeps control of the map', () => {
+        const { ctx, views } = setup();
+        ctx.__set('linkedChildren', [child(1)]);
+        ctx.__set('busLocations', { 1: live });
+        ctx.updateMapVisuals();
+        ctx.__set('busLocations', { 1: { latitude: 17.55, longitude: 78.55 } });
+        ctx.updateMapVisuals();
+        ctx.updateMapVisuals();
+        assert.equal(views.length, 1);
+    });
+
+    test('with only a stop known, the map centres on the stop', () => {
+        const { ctx, views } = setup();
+        ctx.__set('linkedChildren', [child(1)]);
+        ctx.updateMapVisuals();
+        assert.deepEqual(views, [{ center: [17.51, 78.52], zoom: 15 }]);
+    });
 
     test('bus marker and dashed line go when the trip ends', () => {
         const { ctx, layers } = setup();

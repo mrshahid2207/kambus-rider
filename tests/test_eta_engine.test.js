@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const eta = require('./app/src/main/assets/eta-engine.js');
+const eta = require('../app/src/main/assets/eta-engine.js');
 
 // An L-shaped route in Warangal: 2 km north, then 2 km east.
 const A = [17.9800, 79.5300];

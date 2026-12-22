@@ -11,6 +11,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest">
     <link rel="stylesheet" href="kambus.css">
+    <link rel="stylesheet" href="kambus-utilities.css">
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
     <style>
         /* ========================================================
@@ -384,6 +385,37 @@
         }
         #btnNotTravelling:hover:not(:disabled) {
             background: #f1f5f9 !important;
+        }
+        #btnNotTravelling.is-skipped {
+            background: #fef2f2 !important;
+            border-color: #fecaca !important;
+            color: #b91c1c !important;
+        }
+        #btnNotTravelling.is-skipped:hover:not(:disabled) {
+            background: #fee2e2 !important;
+        }
+        #missedBusStatus {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            margin: 0;
+            padding: 6px 10px;
+            border: 1.5px solid #86efac;
+            border-radius: 14px;
+            background: #ecfdf5;
+            color: #14532d;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.25;
+            text-align: center;
+        }
+        #missedBusStatus.hidden,
+        #actionGrid > .hidden { display: none !important; }
+        #btnWaitRequest:disabled {
+            background: #f8fafc !important;
+            border-color: #e2e8f0 !important;
+            color: #64748b !important;
         }
 
         #btnMissedBus {
@@ -1972,7 +2004,6 @@
     </style>
 </head>
 <body class="bg-bg text-navy min-h-screen flex flex-col font-sans">
-    <p id="missedBusStatus" role="status" class="hidden" style="position:fixed;top:calc(var(--safe-top, 40px) + 8px);left:12px;right:12px;z-index:3000;padding:12px;background:#ecfdf5;color:#14532d;border:1px solid #86efac;border-radius:6px;font-size:12px;box-shadow:0 2px 8px #0002;"></p>
 <!-- TOP HEADER (Edge-to-Edge with Safe-Area Descent) -->
 <header id="studentAppHeader">
     <!-- Left: Hamburger Button + Logo & Title -->
@@ -2068,7 +2099,7 @@
 
             <div class="text-right min-w-0 flex-1">
                     <span class="text-xs font-extrabold uppercase tracking-wider text-sky-200/80 flex items-center justify-end gap-1 leading-tight">
-                        <svg class="w-3 h-3 text-sky-200" aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg> Pickup Stop
+                        <svg class="w-3 h-3 text-sky-200" aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg> <span id="myStopLabel">Pickup Stop</span>
                     </span>
                 <div id="myStopName" class="text-xs sm:text-sm font-bold text-white truncate mt-0.5 leading-tight"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></div>
                 <div id="myStopDistance" class="text-xs font-semibold text-sky-200 truncate mt-0.5 leading-tight">Distance: calculating...</div>
@@ -2147,6 +2178,7 @@
             <svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
             <span class="truncate">Missed Bus</span>
         </button>
+        <p id="missedBusStatus" role="status" class="hidden"></p>
 
         <!-- 4. Temporary Stop: Sky Blue (Single text span to avoid student.js dual-line bug!) -->
         <button id="btnTemporaryStop" type="button" onclick="openTemporaryStopModal()" class="action-btn">
@@ -2184,6 +2216,29 @@
                 <span>Find My Alt Bus</span>
             </button>
             <button type="button" onclick="closeMissedBusModal()" class="kx-btn kx-btn--quiet">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- REPLACEMENT BUS CHANGE MODAL (move pickup on the same bus, or switch bus in one step) -->
+<div id="altBusChangeModal" class="kambus-modal-backdrop hidden">
+    <div class="kx-sheet kx-sheet--rose">
+        <div class="kx-head">
+            <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.33-6-11a6 6 0 1 1 12 0c0 5.67-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></svg></div>
+            <div class="kx-head-text">
+                <h3 class="kx-title">Change stop or bus</h3>
+                <p id="altBusChangeSub" class="kx-sub">Your replacement bus stays booked until a change is confirmed</p>
+            </div>
+            <button type="button" onclick="closeAltBusChangeModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+
+        <div class="kx-body">
+            <label for="altBusChangeStop" class="kx-info-label">New stop</label>
+            <select id="altBusChangeStop" onchange="checkAltBusChange()" style="width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
+                <option value="">Loading stops…</option>
+            </select>
+            <div id="altBusChangeOptions" role="status" class="kx-note">Choose a stop to see which buses can take you there.</div>
+            <button type="button" onclick="closeAltBusChangeModal()" class="kx-btn kx-btn--quiet">Close</button>
         </div>
     </div>
 </div>
@@ -2455,6 +2510,7 @@
 
             <!-- ========== PERMANENT SECTION ========== -->
             <div id="stopSelectorPermSection" class="hidden" style="display: flex; flex-direction: column; gap: 16px;">
+                <div id="stopSelectorPermStatusBanner" class="hidden"></div>
                 <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 14px; font-size: 12px; color: #92400e; line-height: 1.4;">
                     <strong>Mandatory stops:</strong> Both morning pickup and evening drop stops are required.
                 </div>
@@ -3040,6 +3096,7 @@
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/leaflet/leaflet-rotate.js"></script>
 <script src="vendor/qrcode.min.js"></script>
+<script src="kambus-auth.js"></script>
 <script src="eta-engine.js"></script>
 <script src="a11y.js"></script>
 <script src="kambus-ui.js"></script>
@@ -3529,7 +3586,12 @@
         if (!available || (typeof studentTravellingToday !== "undefined" && !studentTravellingToday)) {
             button.disabled = true;
             button.className = "action-btn opacity-50 cursor-not-allowed";
-            button.innerHTML = `<svg class="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>Unavailable</span>`;
+            // Keep the #waitIcon / #waitBtnText hooks so updateWaitRequestButton()
+            // can relabel the button after the student resumes travelling.
+            button.innerHTML = `
+            <span id="waitIcon" class="shrink-0 flex items-center"><svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+            <span id="waitBtnText">Unavailable</span>
+        `;
             return;
         }
         button.disabled = false;
@@ -3869,30 +3931,67 @@
         if (event.target === logoutModal && typeof closeLogoutConfirmModal === "function") closeLogoutConfirmModal();
     });
 
+    // Closes the topmost open layer and returns true, or returns false when
+    // nothing is open. Used by Escape and by the Android back button, which
+    // otherwise only knew an older list of modals and closed the app while
+    // Stop Change, Driver Polls or the notifications were open.
+    function studentLayerOpen(id) {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.classList.contains("hidden") && !el.hidden);
+    }
+
+    window.kambusHandleBack = function () {
+        const sheetBackdrop = document.getElementById("kambusSheetBackdrop");
+        if (sheetBackdrop && !sheetBackdrop.classList.contains("hidden")) {
+            // Answer an open confirm/prompt as "cancel" so its promise settles.
+            const answer = document.getElementById("kambusConfirmCancel") ||
+                document.getElementById("kambusPromptCancel") ||
+                document.getElementById("kambusAlertOk");
+            if (answer) answer.click();
+            else if (window.KambusUI && typeof window.KambusUI.closeSheet === "function") window.KambusUI.closeSheet();
+            return true;
+        }
+
+        const notificationPanel = document.getElementById("kambusNotificationPanel");
+        if (notificationPanel && !notificationPanel.hidden) {
+            document.getElementById("kambusNotifClose")?.click();
+            return true;
+        }
+
+        const layers = [
+            ["stopSelectorFullscreenMap", () => window.StopSelector?.closeFullscreenMap()],
+            ["stopSelectorModal", () => window.StopSelector?.close()],
+            ["logoutConfirmModal", () => closeLogoutConfirmModal()],
+            ["driverPollsModal", () => closeDriverPollsModal()],
+            ["driverComplaintModal", () => closeDriverComplaintModal()],
+            ["messageAdminModal", () => closeMessageAdminModal()],
+            ["studentProfileModal", () => closeStudentProfileModal()],
+            ["permanentStopModal", () => closePermanentStopModal()],
+            ["temporaryStopModal", () => closeTemporaryStopModal()],
+            ["altBusChangeModal", () => closeAltBusChangeModal()],
+            ["missedBusModal", () => closeMissedBusModal()],
+            ["waitModal", () => closeWaitModal()],
+            ["notTravellingModal", () => closeNotTravellingModal()],
+            ["passModal", () => togglePassModal()],
+            ["studentMenuDrawer", () => closeStudentMenuDrawer()],
+        ];
+        for (const [id, close] of layers) {
+            if (!studentLayerOpen(id)) continue;
+            try {
+                close();
+            } catch (error) {
+                console.warn(`[WARN] Closing ${id} failed:`, error);
+            }
+            // Whatever the close function did, never leave the layer up.
+            document.getElementById(id)?.classList.add("hidden");
+            return true;
+        }
+        return false;
+    };
+
     document.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
-        closeWaitModal();
-        closeNotTravellingModal();
-        const passModal = document.getElementById("passModal");
-        if (passModal && !passModal.classList.contains("hidden")) togglePassModal();
-        const complaintModal = document.getElementById("driverComplaintModal");
-        if (complaintModal && !complaintModal.classList.contains("hidden")) closeDriverComplaintModal();
-        const pollsModal = document.getElementById("driverPollsModal");
-        if (pollsModal && !pollsModal.classList.contains("hidden") && typeof closeDriverPollsModal === "function") closeDriverPollsModal();
-        const messageModal = document.getElementById("messageAdminModal");
-        if (messageModal && !messageModal.classList.contains("hidden") && typeof closeMessageAdminModal === "function") closeMessageAdminModal();
-        const profileModal = document.getElementById("studentProfileModal");
-        if (profileModal && !profileModal.classList.contains("hidden") && typeof closeStudentProfileModal === "function") closeStudentProfileModal();
-        const stopSelectorModal = document.getElementById("stopSelectorModal");
-        if (stopSelectorModal && !stopSelectorModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.close();
-        const mapModal = document.getElementById("stopSelectorFullscreenMap");
-        if (mapModal && !mapModal.classList.contains("hidden") && window.StopSelector) window.StopSelector.closeFullscreenMap();
-        const permModal = document.getElementById("permanentStopModal");
-        if (permModal && !permModal.classList.contains("hidden") && typeof closePermanentStopModal === "function") closePermanentStopModal();
-        const menuDrawer = document.getElementById("studentMenuDrawer");
-        if (menuDrawer && !menuDrawer.classList.contains("hidden") && typeof closeStudentMenuDrawer === "function") closeStudentMenuDrawer();
-        const logoutModal = document.getElementById("logoutConfirmModal");
-        if (logoutModal && !logoutModal.classList.contains("hidden") && typeof closeLogoutConfirmModal === "function") closeLogoutConfirmModal();
+        window.kambusHandleBack();
     });
 </script>
 </body>

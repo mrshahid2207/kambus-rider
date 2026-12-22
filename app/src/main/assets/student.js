@@ -11,15 +11,9 @@ window.WS_BASE = WS_BASE;
 // AUTHENTICATION & SESSION MANAGEMENT
 // ========================================================================
 
+// Token access lives in kambus-auth.js (KambusAuth).
 function getToken() {
-    let token = localStorage.getItem("kambus_token");
-    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
-        try {
-            token = window.AndroidSession.getToken();
-            if (token) localStorage.setItem("kambus_token", token);
-        } catch (_) {}
-    }
-    return token;
+    return window.KambusAuth.getToken();
 }
 window.getToken = getToken;
 
@@ -78,7 +72,7 @@ async function executeStudentLogout(options = {}) {
     }
 
     // 3. Inform Backend if not skipped and token is present
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!options.skipBackend && token) {
         try {
             const controller = new AbortController();
@@ -97,8 +91,8 @@ async function executeStudentLogout(options = {}) {
     }
 
     // 4. Thoroughly purge all stored student, session, and cache keys
+    window.KambusAuth.clearToken();
     const keysToRemove = [
-        "kambus_token",
         "kambus_role",
         "kambus_user_id",
         "kambus_student_dashboard",
@@ -109,7 +103,6 @@ async function executeStudentLogout(options = {}) {
         "kambus_temporary_stop_draft",
         "kambus_permanent_stop_draft",
         "kambus_qr_pass_cache",
-        "token",
         "role",
         "user_id"
     ];
@@ -214,6 +207,10 @@ let studentAssignmentVersion = 0;
 
 function clearStudentAssignmentTracking() {
     studentAssignmentVersion += 1;
+    // The next load must run in full, however recent the last one was.
+    lastStudentBusLoadAt = 0;
+    assignmentDetailsKey = null;
+    idleMapCenteredStopId = null;
     busTripActive = false;
     busData = lastKnownLocation = lastKnownSpeed = null;
     lastMovingEtaMinutes = lastEtaMinutes = stoppedSince = lastLocationReceivedAt = null;
@@ -248,19 +245,6 @@ const GPS_STALE_AFTER_MS = 120 * 1000;
 const ARRIVAL_DISTANCE_METRES = 80;
 const PASSED_DISTANCE_METRES = 140;
 const FALLBACK_SPEED_KMH = 15;
-
-// ========================================================================
-// JWT TOKEN
-// ========================================================================
-
-function getToken() {
-    let token = localStorage.getItem("kambus_token");
-    if (!token && window.AndroidSession && typeof window.AndroidSession.getToken === "function") {
-        token = window.AndroidSession.getToken();
-        if (token) localStorage.setItem("kambus_token", token);
-    }
-    return token;
-}
 
 // ========================================================================
 // ETA BANNER
@@ -453,7 +437,8 @@ function updateEtaBanner(location) {
         } by road`;
     }
 
-    const destinationLabel = `Live • On the way to ${assignedStop.name}`;
+    // The stop name is shown beside the pill; repeating it here only truncated.
+    const destinationLabel = "Live • On the way";
 
     if (location?.stop_passed === true) {
         setEtaBanner(`Live • ${assignedStop.name}`, "Passed", true);
@@ -509,8 +494,8 @@ function updateEtaBanner(location) {
         const lastUpdateAge = lastLocationReceivedAt ? Date.now() - lastLocationReceivedAt : Infinity;
 
         if (lastEtaMinutes !== null && lastUpdateAge <= GPS_GRACE_PERIOD_MS) {
-            setEtaBanner(destinationLabel, `~${lastEtaMinutes} mins • Updating location…`, true);
-            updateMyStopLive(`~${lastEtaMinutes} mins • Updating location…`);
+            setEtaBanner(destinationLabel, `~${lastEtaMinutes} mins`, true);
+            updateMyStopLive("Updating location…");
             return;
         }
 
@@ -686,7 +671,7 @@ function updateCollegeMarker() {
     collegeMarker = L.marker([COLLEGE_LOCATION.latitude, COLLEGE_LOCATION.longitude], {
         icon: collegeIcon,
         zIndexOffset: 200
-    }).addTo(map).bindPopup(`<strong>${COLLEGE_LOCATION.name}</strong>`);
+    }).addTo(map).bindPopup(`<strong>${escapeHtml(COLLEGE_LOCATION.name)}</strong>`);
 }
 
 // ========================================================================
@@ -962,9 +947,9 @@ function updateStopMarker() {
                        background:${badgeColor};color:#fff;padding:2px 8px;border-radius:99px;display:inline-block;margin-bottom:5px;">
             ${badgeLabel}
           </span>
-          <div style="font-size:13px;font-weight:800;color:#0f172a;line-height:1.3;">${assignedStop.name}</div>
+          <div style="font-size:13px;font-weight:800;color:#0f172a;line-height:1.3;">${escapeHtml(assignedStop.name)}</div>
           ${isTemp && assignedStop.temporary_start_date
-              ? `<div style="font-size:12px;font-weight:700;color:#0284c7;margin-top:3px;">${assignedStop.temporary_start_date} → ${assignedStop.temporary_end_date}</div>`
+              ? `<div style="font-size:12px;font-weight:700;color:#0284c7;margin-top:3px;">${escapeHtml(assignedStop.temporary_start_date)} → ${escapeHtml(assignedStop.temporary_end_date)}</div>`
               : ""}
         </div>`;
 
@@ -1034,8 +1019,8 @@ function updateBusOnMap(data) {
         busMarker.bindPopup(`
             <div style="text-align:center">
                 <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
-                ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
-                Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h
+                ${escapeHtml(formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" }))}<br>
+                Speed: ${escapeHtml(data.speed !== null && data.speed !== undefined ? data.speed : "—")} km/h
             </div>
         `);
 
@@ -1077,8 +1062,8 @@ function updateBusOnMap(data) {
     busMarker.setPopupContent(`
         <div style="text-align:center">
             <strong>${(studentAssignment?.is_alt_bus || studentAssignment?.alternative_bus || ["temporary", "missed_bus", "admin_change", "breakdown"].includes(studentAssignment?.assignment_type)) ? "Alternative Bus" : "Assigned Bus"}</strong><br>
-            ${formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" })}<br>
-            Speed: ${data.speed !== null && data.speed !== undefined ? data.speed : "—"} km/h<br>
+            ${escapeHtml(formatStudentAssignmentBusLabel(studentAssignment || { bus_number: data.bus_id, assignment_type: "normal" }))}<br>
+            Speed: ${escapeHtml(data.speed !== null && data.speed !== undefined ? data.speed : "—")} km/h<br>
             <small>Updated: ${data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : "Live"}</small>
             ${data.is_waiting ? "<br><strong class=\"text-danger\">Waiting at stop</strong>" : ""}
         </div>
@@ -1301,7 +1286,7 @@ function syncCachedStudentDashboard(busData, stopData) {
         next._cached_at = Date.now();
         localStorage.setItem("kambus_student_dashboard", JSON.stringify(next));
         if (typeof window !== "undefined" && window.AndroidSession && typeof window.AndroidSession.saveSession === "function") {
-            const tok = (typeof getToken === "function" ? getToken() : null) || localStorage.getItem("kambus_token");
+            const tok = getToken();
             const role = localStorage.getItem("kambus_role") || "student";
             const uid = localStorage.getItem("kambus_user_id") || next.user_id || "";
             if (tok && role) {
@@ -1396,7 +1381,49 @@ function applyStopDataFromPayload(stopData) {
     return true;
 }
 
-async function loadStudentBus(forceRefresh = false) {
+// The stop, the route's stops and any missed-bus allotment only change with
+// the assignment, so the 5-second refresh fetches them again only when the
+// assignment changes or once a minute, not on every tick.
+const ASSIGNMENT_DETAILS_MAX_AGE_MS = 60000;
+let assignmentDetailsKey = null;
+let assignmentDetailsLoadedAt = 0;
+let lastStudentBusLoadAt = 0;
+let idleMapCenteredStopId = null;
+
+function getAssignmentDetailsKey(data) {
+    return [
+        data.bus_id, data.allotment_id, data.temporary_change_id, data.admin_change_id,
+        data.assignment_type, data.trip_type, data.active_trip === true, data.needs_stop_selection === true
+    ].map(v => (v === undefined || v === null ? "" : String(v))).join("|");
+}
+
+// Replaces the loading placeholders when the student has no bus yet;
+// otherwise they shimmer forever and Call stays live.
+function showUnassignedState() {
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
+    set("studentBusRoute", "No bus assigned yet");
+    set("myStopName", "Not assigned");
+    set("myStopEta", "");
+    set("myStopDistance", "Ask the transport office");
+    set("driverName", "No driver yet");
+    set("driverDetails", "Waiting for bus assignment");
+    const phone = document.getElementById("driverPhoneLink");
+    if (phone) {
+        phone.removeAttribute("href");
+        phone.setAttribute("aria-disabled", "true");
+        phone.classList.add("opacity-50", "pointer-events-none");
+    }
+}
+
+async function loadStudentBus(forceRefresh = false, options = {}) {
+    // The app's visibilitychange and focus events both fire on resume:
+    // one request is enough.
+    const now = Date.now();
+    if (!forceRefresh && !options.forceDetails && now - lastStudentBusLoadAt < 1500) return busTripActive;
+    lastStudentBusLoadAt = now;
     const request = ++studentAssignmentRequest;
     const token = getToken();
     if (!token) {
@@ -1438,6 +1465,7 @@ async function loadStudentBus(forceRefresh = false) {
             console.error("[ERROR] Student bus unavailable:", data);
             if (data?.detail === "No bus assigned to this student") {
                 setEtaBanner("No bus assigned yet", "Contact the transport office");
+                showUnassignedState();
             } else {
                 setEtaBanner("Bus unavailable", "ETA unavailable");
             }
@@ -1448,6 +1476,8 @@ async function loadStudentBus(forceRefresh = false) {
         // The backend resolves the full effective bus, driver and route together.
         if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
             clearStudentAssignmentTracking();
+            // Clearing resets the throttle; this load still counts.
+            lastStudentBusLoadAt = now;
         }
         regularStudentAssignment = ((data.is_alt_bus || data.alternative_bus) && data.original_bus_number)
             ? { ...data, bus_id: data.original_bus_id, bus_number: data.original_bus_number, assignment_type: "normal", is_alt_bus: false, alternative_bus: false, original_bus_id: null, original_bus_number: null }
@@ -1455,6 +1485,7 @@ async function loadStudentBus(forceRefresh = false) {
         assignedBusId = data.bus_id;
         studentAssignment = data;
         busTripActive = data.active_trip === true;
+        updateStopCardLabel(data);
         studentStopPassed = busTripActive && data.stop_passed === true;
         // After a restart/reload the app has forgotten an active wait request;
         // look it up once per trip so its status, countdown, cancel and
@@ -1466,20 +1497,32 @@ async function loadStudentBus(forceRefresh = false) {
         window.studentAssignment = studentAssignment;
 
         updateStudentDashboard(data);
+        if (busTripActive) idleMapCenteredStopId = null;
 
-        await loadMyStop(!assignedStop, true);
-        if (request !== studentAssignmentRequest) return false;
-        await loadRouteStops();
-        if (request !== studentAssignmentRequest) return false;
-        await loadActiveAlternativeAllotment();
-        if (request !== studentAssignmentRequest) return false;
+        const detailsKey = getAssignmentDetailsKey(data);
+        const detailsStale = forceRefresh || options.forceDetails || !assignedStop ||
+            detailsKey !== assignmentDetailsKey ||
+            Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS;
+        if (detailsStale) {
+            await loadMyStop(!assignedStop, true);
+            if (request !== studentAssignmentRequest) return false;
+            await loadRouteStops();
+            if (request !== studentAssignmentRequest) return false;
+            await loadActiveAlternativeAllotment();
+            if (request !== studentAssignmentRequest) return false;
+            assignmentDetailsKey = detailsKey;
+            assignmentDetailsLoadedAt = Date.now();
+        }
 
         if (!busTripActive) {
             removeBusMarker();
 
-            if (map && assignedStop) {
+            // Centre on the stop once per idle period, not on every 5 s poll,
+            // so the student can still pan the map while no trip is running.
+            if (map && assignedStop && idleMapCenteredStopId !== assignedStop.id) {
                 map.setView([assignedStop.latitude, assignedStop.longitude], 16);
                 stopMarker?.openPopup();
+                idleMapCenteredStopId = assignedStop.id;
             }
 
             setEtaBanner("Trip ended", "Bus is not travelling");
@@ -1521,6 +1564,14 @@ async function loadStudentBus(forceRefresh = false) {
 // ========================================================================
 // MY STOP STATE & API
 // ========================================================================
+
+// On an evening trip the student's stop is where they get off, not a pickup.
+function updateStopCardLabel(data) {
+    const label = document.getElementById("myStopLabel");
+    if (!label) return;
+    const evening = data && data.active_trip === true && data.trip_type === "evening";
+    label.textContent = evening ? "Drop-off Stop" : "Pickup Stop";
+}
 
 function setMyStopState(name, route, bus, driver, showRetry = false) {
     const fields = [
@@ -1797,6 +1848,8 @@ function updateStudentDashboard(data) {
         phone.href = data.driver_phone ? `tel:${data.driver_phone}` : "#";
         phone.classList.toggle("pointer-events-none", !data.driver_phone);
         phone.classList.toggle("opacity-50", !data.driver_phone);
+        if (data.driver_phone) phone.removeAttribute("aria-disabled");
+        else phone.setAttribute("aria-disabled", "true");
     }
 
     const passName = document.getElementById("passStudentName");
@@ -1871,11 +1924,8 @@ async function startLiveTracking() {
         initializeMap();
     }
 
-    const loaded = await loadStudentBus();
-
-    if (loaded && busTripActive) {
-        await fetchBusLocation();
-    }
+    // loadStudentBus also fetches the live location when a trip is running.
+    await loadStudentBus(false, { forceDetails: true });
 
     if (map) {
         setTimeout(() => {
@@ -1888,11 +1938,11 @@ async function startLiveTracking() {
     }
 
     updateTimer = setInterval(async () => {
-        const refreshed = await loadStudentBus();
-        if (refreshed && busTripActive) {
-            await fetchBusLocation();
-        }
-        await checkActiveDriverAlerts();
+        // Nothing on screen to update while the app is in the background;
+        // the visibilitychange handler refreshes as soon as it is shown again.
+        if (document.hidden) return;
+        await loadStudentBus();
+        // Driver alerts have their own 10 s timer (and arrive over the socket).
     }, 5000);
 }
 
@@ -1968,21 +2018,19 @@ function updateWaitRequestButton() {
     }
 
     btn.disabled = !canRequestWait;
-    btn.classList.toggle("opacity-60", !canRequestWait);
-    btn.classList.toggle("cursor-not-allowed", !canRequestWait);
 
     if (canRequestWait) {
-        btn.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line rounded text-xs font-semibold text-navy flex items-center justify-center gap-1.5 transition-colors";
+        btn.className = "action-btn";
         if (icon) {
-            icon.className = "w-3.5 h-3.5 text-warn shrink-0";
-            icon.innerHTML = '<use href="icons.svg#icon-clock"/>';
+            icon.className = "shrink-0 flex items-center";
+            icon.innerHTML = '<svg class="w-4 h-4 text-amber-700" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
         }
         if (text) text.innerText = "Request Wait";
     } else {
-        btn.className = "py-2.5 px-3 bg-bg text-ink-muted border border-line font-semibold text-xs rounded cursor-not-allowed flex items-center justify-center gap-1.5 opacity-60";
+        btn.className = "action-btn opacity-60 cursor-not-allowed";
         if (icon) {
-            icon.className = "w-3.5 h-3.5 text-ink-muted shrink-0";
-            icon.innerHTML = '<use href="icons.svg#icon-lock"/>';
+            icon.className = "shrink-0 flex items-center";
+            icon.innerHTML = '<svg class="w-4 h-4 text-slate-500" aria-hidden="true"><use href="icons.svg#icon-lock"/></svg>';
         }
         if (text) text.innerText = studentTravellingToday ? "Checking status..." : "Wait Unavailable";
     }
@@ -2063,8 +2111,8 @@ function updateTravelStatusUI(travelData) {
 
         // Button remains clickable so clicking it opens the modal where the student can see their active dates and click "Resume Travelling"
         btn.disabled = false;
-        btn.className = "py-2.5 px-3 bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors cursor-pointer";
-        icon.className = "w-3.5 h-3.5 text-danger shrink-0";
+        btn.className = "action-btn is-skipped";
+        icon.className = "w-4 h-4 shrink-0";
         icon.innerHTML = '<use href="icons.svg#icon-check"/>';
 
         let label = "Skipped Today";
@@ -2093,9 +2141,9 @@ function updateTravelStatusUI(travelData) {
     travelStatusKnown = true;
 
     btn.disabled = false;
-    btn.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line text-navy font-semibold text-xs rounded flex items-center justify-center gap-1.5 transition-colors";
-    icon.className = "w-3.5 h-3.5 text-ink-muted shrink-0";
-    icon.innerHTML = '<use href="icons.svg#icon-xmark"/>';
+    btn.className = "action-btn";
+    icon.className = "w-4 h-4 shrink-0 text-slate-700";
+    icon.innerHTML = '<use href="icons.svg#icon-user-slash"/>';
     text.innerText = "Not Travelling";
 
     updateWaitRequestButton();
@@ -2541,7 +2589,7 @@ function initNotificationWebSocket() {
     }
 
     try {
-        notificationSocket = new WebSocket(`${WS_BASE}/ws/notifications?token=${encodeURIComponent(token)}`);
+        notificationSocket = new WebSocket(window.KambusAuth.notificationSocketUrl(WS_BASE, token));
 
         notificationSocket.onopen = () => {
             if (wsReconnectTimer) {
@@ -3241,10 +3289,10 @@ function renderDriverPollsList() {
         const displayText = formatComplaintReason(rawReason, rawDescription, poll.message);
         const formattedTime = formatComplaintDateTime({ ...payload, ...poll });
 
-        const safeDriverName = (typeof escapeHtml === "function") ? escapeHtml(driverName) : driverName;
-        const safeBusNumber = (typeof escapeHtml === "function") ? escapeHtml(busNumber) : busNumber;
-        const safeDisplayText = (typeof escapeHtml === "function") ? escapeHtml(displayText) : displayText;
-        const safeTime = (typeof escapeHtml === "function") ? escapeHtml(formattedTime) : formattedTime;
+        const safeDriverName = escapeHtml(driverName);
+        const safeBusNumber = escapeHtml(busNumber);
+        const safeDisplayText = escapeHtml(displayText);
+        const safeTime = escapeHtml(formattedTime);
 
         const timeRowHtml = formattedTime ? `
             <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
@@ -3254,8 +3302,10 @@ function renderDriverPollsList() {
             </div>
         ` : '';
 
-        const descHtml = (rawDescription && rawDescription.trim() && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
-            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #92400e; line-height: 1.35;">${(typeof escapeHtml === "function") ? escapeHtml(rawDescription.trim()) : rawDescription.trim()}</p>`
+        // With no description the server sends the reason code as complaint_text.
+        const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
+        const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
+            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #92400e; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
             : '';
 
         return `
@@ -3535,16 +3585,15 @@ function resetDriverComplaintModal() {
 
 let allBusPeers = [];
 
-if (typeof escapeHtml !== "function") {
-    var escapeHtml = function(str) {
-        if (str == null) return "";
-        return String(str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#039;");
-    };
+// Every server-provided string put into innerHTML / popup HTML goes through this.
+function escapeHtml(str) {
+    if (str == null) return "";
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 }
 
 function formatPeerPrivacyName(rawName, rollNumber) {
@@ -3580,7 +3629,7 @@ function renderComplaintTargetStudents(peers, audience) {
 
     const currentVal = select.value;
     select.innerHTML = `<option value="">-- Select student on your bus --</option>` +
-        filtered.map(p => `<option value="${p.student_id}">${escapeHtml(formatPeerPrivacyName(p.name, p.roll_number))}</option>`).join("");
+        filtered.map(p => `<option value="${escapeHtml(p.student_id)}">${escapeHtml(formatPeerPrivacyName(p.name, p.roll_number))}</option>`).join("");
     if (currentVal && filtered.some(p => String(p.student_id) === String(currentVal))) {
         select.value = currentVal;
     }
@@ -3654,7 +3703,7 @@ window.setComplaintTargetType = async function(type) {
             });
         }
 
-        const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+        const token = getToken();
         if (token) {
             try {
                 const res = await fetch(`${API_BASE}/student/bus-peers`, {
@@ -3718,7 +3767,7 @@ window.submitStudentComplaint = async function() {
 
     if (errorEl) errorEl.classList.add("hidden");
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     if (submitBtn) {
@@ -3820,6 +3869,24 @@ async function submitDriverComplaint(reason) {
             });
         }
         return;
+    }
+
+    // One tap on a reason used to file the report straight away.
+    if (typeof KambusNotify !== "undefined" && typeof KambusNotify.confirm === "function") {
+        driverComplaintSubmitting = true;
+        let confirmed = false;
+        try {
+            confirmed = await KambusNotify.confirm({
+                title: "Report your driver?",
+                message: `"${formatComplaintReason(reason, null, null)}" will be sent to the transport office, and other students on your bus will be asked to verify it.`,
+                confirmText: "Submit report",
+                cancelText: "Cancel",
+                danger: true
+            });
+        } finally {
+            driverComplaintSubmitting = false;
+        }
+        if (!confirmed) return;
     }
 
     driverComplaintSubmitting = true;
@@ -3994,7 +4061,22 @@ function updateMissedBusButtonUI() {
     if (activeAlternativeAllotment?.active) {
         button.classList.add("hidden");
         if (subtitle) {
-            subtitle.textContent = `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} allotted • ${activeAlternativeAllotment.stop_name || "your stop"}`;
+            subtitle.textContent = "";
+            subtitle.style.flexDirection = "column";
+            subtitle.style.gap = "4px";
+            const label = document.createElement("span");
+            label.textContent = `Alt Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} allotted • ${activeAlternativeAllotment.stop_name || "your stop"}`;
+            subtitle.appendChild(label);
+            // B5/B6: a replacement that has not collected the student yet can be moved.
+            if (!activeAlternativeAllotment.stop_passed && !activeAlternativeAllotment.on_replacement_journey) {
+                const change = document.createElement("button");
+                change.type = "button";
+                change.id = "btnAltBusChange";
+                change.textContent = "Change stop or bus";
+                change.style.cssText = "border:none;background:none;padding:0;color:#166534;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
+                change.addEventListener("click", openAltBusChangeModal);
+                subtitle.appendChild(change);
+            }
             subtitle.classList.remove("hidden");
         }
         return;
@@ -4002,8 +4084,8 @@ function updateMissedBusButtonUI() {
 
     button.classList.remove("hidden");
     button.disabled = false;
-    button.className = "py-2.5 px-3 bg-surface hover:bg-bg border border-line rounded text-xs font-semibold text-navy flex items-center justify-center gap-1.5 transition-colors";
-    button.innerHTML = `<svg class="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true"><use href="icons.svg#icon-bus-slash"/></svg><span>Missed Bus</span>`;
+    button.className = "action-btn";
+    button.innerHTML = `<svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
     if (subtitle) subtitle.classList.add("hidden");
 }
 
@@ -4059,6 +4141,7 @@ async function requestAlternativeBus() {
 
     studentFeatureSubmitting = true;
     const submit = document.getElementById("confirmMissedBusBtn");
+    const submitIdleHtml = submit ? submit.innerHTML : "";
     if (submit) {
         submit.disabled = true;
         submit.innerHTML = `<svg class="w-4 h-4 shrink-0 animate-spin" aria-hidden="true"><use href="icons.svg#icon-spinner"/></svg><span>Finding bus…</span>`;
@@ -4091,6 +4174,14 @@ async function requestAlternativeBus() {
 
         closeMissedBusModal();
         updateMissedBusButtonUI();
+        const etaText = Number.isFinite(Number(data.eta_minutes)) && data.eta_minutes !== null
+            ? ` It should reach ${data.stop_name || "your stop"} in about ${Math.max(1, Math.round(Number(data.eta_minutes)))} min.`
+            : "";
+        // Evening: the student boards at college, so say where to board.
+        const boardText = data.trip_type === "evening"
+            ? `Board Bus ${data.alternative_bus_number || "—"} at college before it leaves.`
+            : `Board Bus ${data.alternative_bus_number || "—"} today.`;
+        featureNotify("success", "Alt Bus allotted", `${boardText}${etaText}`);
         // Refresh the dashboard so the map and header immediately use the alternative bus.
         clearStudentAssignmentTracking();
         await loadStudentBus();
@@ -4101,11 +4192,155 @@ async function requestAlternativeBus() {
         studentFeatureSubmitting = false;
         if (submit) {
             submit.disabled = false;
-            submit.innerHTML = `<svg class="w-4 h-4 shrink-0" aria-hidden="true"><use href="icons.svg#icon-wand"/></svg><span>Find My Alternative Bus</span>`;
+            submit.innerHTML = submitIdleHtml;
         }
     }
 }
 window.requestAlternativeBus = requestAlternativeBus;
+
+// ---- Replacement bus: move pickup / switch bus (B5, B6) ----
+let altBusChangeCheckVersion = 0;
+
+function altBusChangeError(data, fallback) {
+    const detail = Array.isArray(data?.detail)
+        ? data.detail.map(item => item?.msg || String(item)).join(" ")
+        : data?.detail;
+    return detail || fallback;
+}
+
+async function openAltBusChangeModal() {
+    const modal = document.getElementById("altBusChangeModal");
+    if (!modal || !activeAlternativeAllotment?.active) return;
+    const sub = document.getElementById("altBusChangeSub");
+    if (sub) sub.textContent = `Bus ${activeAlternativeAllotment.alternative_bus_number || "—"} at ${activeAlternativeAllotment.stop_name || "your stop"} stays booked until a change is confirmed`;
+    const options = document.getElementById("altBusChangeOptions");
+    if (options) options.textContent = "Choose a stop to see which buses can take you there.";
+    modal.classList.remove("hidden");
+
+    const select = document.getElementById("altBusChangeStop");
+    if (!select) return;
+    select.innerHTML = `<option value="">Loading stops…</option>`;
+    try {
+        const response = await fetch(`${API_BASE}/student/all-bus-routes`, {
+            headers: { "Accept": "application/json", "Authorization": `Bearer ${getToken()}` }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(altBusChangeError(data, "Could not load stops."));
+        const stops = new Map();
+        for (const bus of data.buses || []) {
+            for (const stop of bus.stops || []) {
+                if (stop && stop.stop_id != null && !stops.has(stop.stop_id)) stops.set(stop.stop_id, stop.name || `Stop ${stop.stop_id}`);
+            }
+        }
+        select.innerHTML = "";
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Select a stop";
+        select.appendChild(placeholder);
+        [...stops.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))).forEach(([id, name]) => {
+            const option = document.createElement("option");
+            option.value = String(id);
+            option.textContent = name;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        select.innerHTML = `<option value="">Stops unavailable</option>`;
+        if (options) options.textContent = error.message || "Could not load stops.";
+    }
+}
+window.openAltBusChangeModal = openAltBusChangeModal;
+
+function closeAltBusChangeModal() {
+    altBusChangeCheckVersion += 1;
+    document.getElementById("altBusChangeModal")?.classList.add("hidden");
+}
+window.closeAltBusChangeModal = closeAltBusChangeModal;
+
+async function checkAltBusChange() {
+    const select = document.getElementById("altBusChangeStop");
+    const box = document.getElementById("altBusChangeOptions");
+    if (!select || !box) return;
+    const stopId = Number(select.value);
+    const version = ++altBusChangeCheckVersion;
+    if (!stopId) {
+        box.textContent = "Choose a stop to see which buses can take you there.";
+        return;
+    }
+    box.textContent = "Checking buses for this stop…";
+    try {
+        const response = await fetch(`${API_BASE}/student/missed-bus/allotment/check`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${getToken()}` },
+            body: JSON.stringify({ stop_id: stopId })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (version !== altBusChangeCheckVersion) return;
+        if (!response.ok) throw new Error(altBusChangeError(data, "Could not check this stop."));
+        renderAltBusChangeOptions(box, data);
+    } catch (error) {
+        if (version === altBusChangeCheckVersion) box.textContent = error.message || "Could not check this stop.";
+    }
+}
+window.checkAltBusChange = checkAltBusChange;
+
+function renderAltBusChangeOptions(box, data) {
+    box.textContent = "";
+    const options = Array.isArray(data.options) ? data.options : [];
+    if (!options.some(option => option.eligible)) {
+        const none = document.createElement("p");
+        none.textContent = `No bus can take you at ${data.stop_name || "this stop"} now. Your replacement bus is unchanged.`;
+        box.appendChild(none);
+    }
+    for (const option of options) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #e2e8f0;";
+        const text = document.createElement("span");
+        text.style.cssText = "font-size:12px;";
+        text.textContent = option.eligible
+            ? `Bus ${option.bus_number}${option.is_current ? " (your replacement)" : ""}`
+            : (option.reason || `Bus ${option.bus_number || "—"} is not available`);
+        row.appendChild(text);
+        if (option.eligible) {
+            const action = document.createElement("button");
+            action.type = "button";
+            action.className = "kx-btn kx-btn--primary";
+            action.style.cssText = "width:auto;min-height:32px;padding:4px 10px;font-size:12px;margin:0;";
+            action.textContent = option.is_current ? "Use this stop" : `Switch to Bus ${option.bus_number}`;
+            action.addEventListener("click", () => confirmAltBusChange(data.stop_id, option.is_current ? null : option.bus_id, action));
+            row.appendChild(action);
+        }
+        box.appendChild(row);
+    }
+}
+
+async function confirmAltBusChange(stopId, busId, button) {
+    if (studentFeatureSubmitting) return;
+    studentFeatureSubmitting = true;
+    if (button) { button.disabled = true; button.textContent = "Saving…"; }
+    try {
+        const body = { stop_id: stopId };
+        if (busId != null) body.bus_id = busId;
+        const response = await fetch(`${API_BASE}/student/missed-bus/allotment/change`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${getToken()}` },
+            body: JSON.stringify(body)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(altBusChangeError(data, "Change failed. Your replacement bus is unchanged."));
+        activeAlternativeAllotment = { ...(activeAlternativeAllotment || {}), ...data, active: true, trip_active: true };
+        closeAltBusChangeModal();
+        updateMissedBusButtonUI();
+        featureNotify("success", "Replacement updated", data.message || "Your replacement bus was updated.");
+        clearStudentAssignmentTracking();
+        await loadStudentBus();
+    } catch (error) {
+        featureNotify("error", "Change not made", error.message || "Your replacement bus is unchanged.");
+        if (button) { button.disabled = false; button.textContent = "Try again"; }
+    } finally {
+        studentFeatureSubmitting = false;
+    }
+}
+window.confirmAltBusChange = confirmAltBusChange;
 
 function formatDateForInput(date) {
     const d = date instanceof Date ? date : new Date(date);
@@ -4315,7 +4550,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("temporaryPinLongitude")?.addEventListener("input", () => { resetTemporaryStopRouteCheck(); selectTemporaryPickup(); });
     initNotificationWebSocket();    
     checkActiveDriverAlerts();
-    driverAlertsInterval = setInterval(checkActiveDriverAlerts, 10000);
+    driverAlertsInterval = setInterval(() => {
+        if (!document.hidden) checkActiveDriverAlerts();
+    }, 10000);
     protectWaitRequestFunctions();
 
     // Live Entitlements & Bus Assignment auto-refresh on foreground / interval (fast live-refresh path)
@@ -4337,7 +4574,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // Window resize & orientation change handlers to ensure map renders smoothly
 window.addEventListener("resize", () => {
-    if (tempStopPickerMap) tempStopPickerMap.invalidateSize({ animate: false, pan: false });
+    // tempStopPickerMap is private to temporary-stop.js; touching it here threw
+    // on every resize (the keyboard opening included) before the main map
+    // could re-measure itself.
     if (map) {
         map.invalidateSize();
     }
@@ -4354,11 +4593,30 @@ window.addEventListener("orientationchange", () => {
 // ========================================================================
 // MESSAGE ADMIN HANDLERS (BIDIRECTIONAL CHAT)
 // ========================================================================
+// Older servers send naive UTC times ("2026-12-15T09:38:24"); read a time
+// with no zone as UTC rather than as the phone's local time.
+function parseServerTime(value) {
+    if (!value) return null;
+    const text = String(value);
+    const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+    const d = new Date(hasZone || !/T\d{2}:/.test(text) ? text : `${text}Z`);
+    return Number.isFinite(d.getTime()) ? d : null;
+}
+
+function formatChatTime(value) {
+    const d = parseServerTime(value);
+    if (!d) return "";
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return time;
+    return `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+}
+
 async function loadAdminMessageHistory() {
     const historyContainer = document.getElementById("adminMessageHistory");
     if (!historyContainer) return;
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) {
         historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Please log in to view conversation.</div>`;
         return;
@@ -4388,8 +4646,8 @@ async function loadAdminMessageHistory() {
         }
 
         historyContainer.innerHTML = messages.map(m => {
-            const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-            const replyTimeStr = m.replied_at ? new Date(m.replied_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const timeStr = formatChatTime(m.created_at);
+            const replyTimeStr = formatChatTime(m.replied_at);
             const isBus = m.category === "bus-related";
 
             return `
@@ -4399,9 +4657,9 @@ async function loadAdminMessageHistory() {
                         <div class="bg-[#17333f] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
                             <div class="flex items-center justify-between gap-2 text-xs text-teal-300">
                                 <span class="font-bold uppercase tracking-wider">${isBus ? 'Bus Query' : 'General'}</span>
-                                <span>${timeStr}</span>
+                                <span>${escapeHtml(timeStr)}</span>
                             </div>
-                            <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.message) : m.message}</p>
+                            <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(m.message)}</p>
                         </div>
                     </div>
 
@@ -4411,10 +4669,10 @@ async function loadAdminMessageHistory() {
                             <div class="bg-teal-50 border border-teal-200/80 text-teal-950 p-3 rounded-2xl rounded-tl-none max-w-[85%] shadow-sm space-y-1">
                                 <div class="flex items-center gap-1.5 text-xs text-teal-700 font-bold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
-                                    <span>${m.admin_name || 'Transport Admin'}</span>
-                                    ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${replyTimeStr}</span>` : ''}
+                                    <span>${escapeHtml(m.admin_name || 'Transport Admin')}</span>
+                                    ${replyTimeStr ? `<span class="font-normal text-slate-400 ml-auto">${escapeHtml(replyTimeStr)}</span>` : ''}
                                 </div>
-                                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${typeof escapeHtml === "function" ? escapeHtml(m.reply) : m.reply}</p>
+                                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(m.reply)}</p>
                             </div>
                         </div>
                     ` : `
@@ -4430,7 +4688,7 @@ async function loadAdminMessageHistory() {
         // Scroll to bottom
         historyContainer.scrollTop = historyContainer.scrollHeight;
     } catch (e) {
-        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${e.message}</div>`;
+        historyContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-500">Could not load chat history: ${escapeHtml(e.message || "Please try again.")}</div>`;
     }
 }
 window.loadAdminMessageHistory = loadAdminMessageHistory;
@@ -4480,9 +4738,9 @@ window.submitMessageToAdmin = async function() {
     }
     if (errorEl) errorEl.classList.add("hidden");
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) {
-        if (typeof showToast === "function") showToast("error", "Error", "You are not logged in.");
+        featureNotify("warning", "Session expired", "Please login again.");
         return;
     }
 
@@ -4665,7 +4923,7 @@ window.openStudentProfileModal = async function() {
 
     modal.classList.remove("hidden");
 
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     try {
@@ -4725,7 +4983,7 @@ window.closeStudentProfileModal = function() {
 
 window.submitStudentProfile = async function(event) {
     if (event) event.preventDefault();
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     const btn = document.getElementById("btnSaveProfile");
@@ -4929,7 +5187,7 @@ function updatePermSubmitState() {
 }
 
 window.loadPermanentStopStatus = async function() {
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return null;
 
     const statusCard = document.getElementById("permRequestStatusCard");
@@ -4953,11 +5211,11 @@ window.loadPermanentStopStatus = async function() {
         if (data.has_request) {
             statusCard.classList.remove("hidden");
 
-            let stopDisplay = `<strong>${data.desired_stop_name || ('Stop #' + data.desired_stop_id)}</strong>`;
+            let stopDisplay = `<strong>${escapeHtml(data.desired_stop_name || ('Stop #' + data.desired_stop_id))}</strong>`;
             if (data.morning_stop_name || data.evening_stop_name) {
                 const parts = [];
-                if (data.morning_stop_name) parts.push(`Morning: <strong>${data.morning_stop_name}</strong>`);
-                if (data.evening_stop_name) parts.push(`Evening: <strong>${data.evening_stop_name}</strong>`);
+                if (data.morning_stop_name) parts.push(`Morning: <strong>${escapeHtml(data.morning_stop_name)}</strong>`);
+                if (data.evening_stop_name) parts.push(`Evening: <strong>${escapeHtml(data.evening_stop_name)}</strong>`);
                 stopDisplay = parts.join(" | ");
             }
             if (data.selected_latitude && data.selected_longitude) {
@@ -4971,13 +5229,13 @@ window.loadPermanentStopStatus = async function() {
                         <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-xs uppercase bg-amber-200 text-amber-900">
                             Pending Admin Approval
                         </span>
-                        <span class="text-xs text-amber-700 font-semibold">Submitted ${data.effective_date || ''}</span>
+                        <span class="text-xs text-amber-700 font-semibold">Submitted ${escapeHtml(data.effective_date || '')}</span>
                     </div>
                     <p class="mt-1">
                         Requested Stop: ${stopDisplay}
-                        ${data.target_bus_number ? ` on <strong>Bus ${data.target_bus_number}</strong>` : ''}
+                        ${data.target_bus_number ? ` on <strong>Bus ${escapeHtml(data.target_bus_number)}</strong>` : ''}
                     </p>
-                    ${data.reason ? `<p class="mt-1 text-xs text-amber-800">Reason: "${data.reason}"</p>` : ''}
+                    ${data.reason ? `<p class="mt-1 text-xs text-amber-800">Reason: "${escapeHtml(data.reason)}"</p>` : ''}
                     <p class="mt-1.5 text-xs text-amber-700 italic">An administrator is reviewing your request. Your regular stop remains active until approved.</p>
                 `;
                 if (submitBtn) {
@@ -4991,7 +5249,7 @@ window.loadPermanentStopStatus = async function() {
                         <span class="inline-flex items-center gap-1 font-black px-2 py-0.5 rounded text-xs uppercase bg-emerald-200 text-emerald-900">
                             Approved
                         </span>
-                        <span class="text-xs text-emerald-700 font-semibold">${data.effective_date || ''}</span>
+                        <span class="text-xs text-emerald-700 font-semibold">${escapeHtml(data.effective_date || '')}</span>
                     </div>
                     <p class="mt-1">
                         Your permanent stop was updated to ${stopDisplay}.
@@ -5010,7 +5268,7 @@ window.loadPermanentStopStatus = async function() {
                         </span>
                     </div>
                     <p class="mt-1">Your previous permanent stop change request was rejected.</p>
-                    ${data.admin_notes ? `<p class="mt-1 text-xs font-semibold text-rose-800">Reason: ${data.admin_notes}</p>` : ''}
+                    ${data.admin_notes ? `<p class="mt-1 text-xs font-semibold text-rose-800">Reason: ${escapeHtml(data.admin_notes)}</p>` : ''}
                     <p class="mt-1.5 text-xs text-rose-700">You may submit a new request below if needed.</p>
                 `;
                 if (submitBtn) {
@@ -5071,7 +5329,7 @@ window.setPermStopDirection = function(direction) {
         if (draft.routeCheck) {
             resEl.classList.remove("hidden");
             resEl.className = draft.routeCheck.on_route ? "kx-notice kx-notice--row kx-notice--ok p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs" : "kx-notice kx-notice--row kx-notice--danger p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs";
-            resEl.innerHTML = `<span>${draft.routeCheck.message || "Route check completed"}</span>`;
+            resEl.innerHTML = `<span>${escapeHtml(draft.routeCheck.message || "Route check completed")}</span>`;
         } else {
             resEl.classList.add("hidden");
         }
@@ -5185,7 +5443,7 @@ window.checkPermStopRoute = async function() {
         }
         return;
     }
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     savePermStopDraft();
@@ -5240,8 +5498,8 @@ window.checkPermStopRoute = async function() {
         if (candEl && Array.isArray(data.candidate_buses) && data.candidate_buses.length > 0) {
             candEl.innerHTML = data.candidate_buses.map(candidate => `
                 <label class="kx-bus-option p-2.5 rounded-xl border border-slate-200 bg-white flex items-center gap-2 cursor-pointer text-xs">
-                    <input type="radio" name="permCandidateBus" value="${candidate.bus_id}" ${candidate.is_recommended ? "checked" : ""}>
-                    <span><strong>Bus ${candidate.bus_number}</strong> — ${candidate.route_name || 'Active Route'} (${candidate.driver_name || 'Driver'})</span>
+                    <input type="radio" name="permCandidateBus" value="${escapeHtml(candidate.bus_id)}" ${candidate.is_recommended ? "checked" : ""}>
+                    <span><strong>Bus ${escapeHtml(candidate.bus_number)}</strong> — ${escapeHtml(candidate.route_name || 'Active Route')} (${escapeHtml(candidate.driver_name || 'Driver')})</span>
                 </label>
             `).join("");
             const selectedRadio = candEl.querySelector("input[name='permCandidateBus']:checked");
@@ -5289,7 +5547,7 @@ function renderPermStopsOnMap() {
             opacity: 1,
             fillOpacity: 0.9
         }).addTo(permStopPickerMap);
-        marker.bindPopup(`<b>${stop.name || 'Stop'}</b><br>Stop #${stop.stop_order || ''}`);
+        marker.bindPopup(`<b>${escapeHtml(stop.name || 'Stop')}</b><br>Stop #${escapeHtml(stop.stop_order || '')}`);
         marker.on("click", () => {
             if (permStopInputMode === "registered") {
                 const select = document.getElementById("permRegisteredStop");
@@ -5373,7 +5631,7 @@ function renderPermRegisteredStopOptions() {
         return;
     }
     select.innerHTML = `<option value="">-- Choose a Stop --</option>` +
-        stops.map(s => `<option value="${s.stop_id}">Stop #${s.stop_order}: ${s.name}</option>`).join("");
+        stops.map(s => `<option value="${escapeHtml(s.stop_id)}">Stop #${escapeHtml(s.stop_order)}: ${escapeHtml(s.name)}</option>`).join("");
 }
 
 window.setPermMapHeading = function(enabled) {
@@ -5442,7 +5700,7 @@ window.openPermanentStopModal = async function() {
     await window.loadPermanentStopStatus();
 
     // Load bus routes and student's regular route stops
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (token) {
         try {
             const [busesRes, myStopsRes] = await Promise.all([
@@ -5460,7 +5718,7 @@ window.openPermanentStopModal = async function() {
             const routeViewSelect = document.getElementById("permRouteView");
             if (routeViewSelect && permAllBuses.length > 0) {
                 routeViewSelect.innerHTML = `<option value="my">My Bus Route</option>` +
-                    permAllBuses.map(b => `<option value="${b.bus_id}">Bus ${b.bus_number} - ${b.route_name || 'Route'}</option>`).join("");
+                    permAllBuses.map(b => `<option value="${escapeHtml(b.bus_id)}">Bus ${escapeHtml(b.bus_number)} - ${escapeHtml(b.route_name || 'Route')}</option>`).join("");
             }
 
             const currentRouteEl = document.getElementById("permCurrentRoute");
@@ -5499,7 +5757,7 @@ window.submitPermanentStopChange = async function(event) {
         }
         return;
     }
-    const token = typeof getToken === "function" ? getToken() : localStorage.getItem("kambus_token");
+    const token = getToken();
     if (!token) return;
 
     savePermStopDraft();

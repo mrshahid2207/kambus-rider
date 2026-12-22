@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 // Import the StopSelector component
-const StopSelector = require('./app/src/main/assets/stop-selector.js');
+const StopSelector = require('../app/src/main/assets/stop-selector.js');
 
 describe('Unified StopSelector Component', () => {
 
@@ -528,8 +528,8 @@ describe('Unified StopSelector Component', () => {
 
     describe('Stop Change UI Text & Action Button Labels', () => {
         test('student.html and parent.js display Stop Change entry point while preserving Temporary/Permanent tabs', () => {
-            const studentHtml = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/student.html'), 'utf8');
-            const parentJs = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/parent.js'), 'utf8');
+            const studentHtml = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.html'), 'utf8');
+            const parentJs = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/parent.js'), 'utf8');
 
             const btnMatch = studentHtml.match(/<button id="btnTemporaryStop"[\s\S]*?<span class="truncate">([^<]+)<\/span>/);
             assert.ok(btnMatch, 'Expected #btnTemporaryStop span in student.html');
@@ -572,7 +572,7 @@ describe('Unified StopSelector Component', () => {
         });
 
         test('temporary-stop.js loadTemporaryStopChange updates #btnTemporaryStop label to Stop Change states without altering status notices', async () => {
-            const src = fs.readFileSync(path.join(__dirname, 'app/src/main/assets/temporary-stop.js'), 'utf8');
+            const src = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/temporary-stop.js'), 'utf8');
             const makeEl = () => ({ textContent: '', innerHTML: '', className: '', classList: { add() {}, remove() {}, toggle() {} } });
             const btnSpan = makeEl();
             const statusBox = makeEl();
@@ -620,5 +620,113 @@ describe('Unified StopSelector Component', () => {
             await win.loadTemporaryStopChange();
             assert.equal(btnSpan.textContent, 'Stop Change (Pending)');
         });
+    });
+});
+
+describe('Stop list respects bus gender rules', () => {
+    const routes = [
+        { bus_id: 1, bus_number: '12', gender_restriction: null, route_name: 'A',
+          stops: [{ stop_id: 1, name: 'Ashok Nagar', latitude: 18, longitude: 79.5 }] },
+        { bus_id: 2, bus_number: '7', gender_restriction: 'girls_only', route_name: 'B',
+          stops: [{ stop_id: 7, name: 'Warangal Fort', latitude: 17.9, longitude: 79.6 },
+                  { stop_id: 8, name: 'Ashok Nagar', latitude: 18, longitude: 79.5 }] },
+    ];
+    const setup = (gender) => {
+        StopSelector.reset();
+        StopSelector.state.allRoutes = routes;
+        StopSelector.state.myBusId = 1;
+        StopSelector.state.studentGender = gender;
+        return StopSelector.getGroupedCampusStops().map(g => g.displayLabel);
+    };
+
+    test('a boy is not offered stops only a girls-only bus serves', () => {
+        assert.deepEqual(setup('male'), ['Ashok Nagar - Bus 12']);
+    });
+
+    test('a girl sees both buses', () => {
+        assert.deepEqual(setup('female'), ['Ashok Nagar - Bus 12, 7', 'Warangal Fort - Bus 7']);
+    });
+
+    test('with no gender known nothing is hidden', () => {
+        assert.equal(setup(null).length, 2);
+    });
+});
+
+describe('Unfilled fields are hints, not errors', () => {
+    test('opening the temporary form reports a hint', () => {
+        StopSelector.reset();
+        StopSelector.setMode('temporary');
+        const check = StopSelector.isTempValid();
+        assert.equal(check.valid, false);
+        assert.equal(check.hint, true);
+    });
+
+    test('dates in the wrong order are an error', () => {
+        StopSelector.reset();
+        StopSelector.setMode('temporary');
+        const t = StopSelector.state.temp;
+        t.morningEnabled = true;
+        t.morning = { stopId: 3, latitude: 18, longitude: 79.5 };
+        t.startDate = '2026-12-20';
+        t.endDate = '2026-12-18';
+        const check = StopSelector.isTempValid();
+        assert.equal(check.valid, false);
+        assert.ok(!check.hint);
+    });
+});
+
+describe('Stop change requests in progress', () => {
+    test('A pending or approved-not-started permanent request blocks a second request', () => {
+        const instance = StopSelector.createStopSelector({ apiBase: 'https://api.example.test', getToken: () => 't' });
+        instance.setMode('permanent');
+        instance.state.perm.effectiveDate = '2026-12-30';
+        instance.state.perm.differentDrop = false;
+        instance.onPermMorningSelected({ stopId: 101, stopName: 'Central Square', latitude: 18.001, longitude: 79.501, address: 'Central Square' });
+
+        instance.state.perm.pendingRequest = { status: 'pending_admin_approval', can_cancel: true };
+        const pending = instance.isPermValid();
+        assert.equal(pending.valid, false);
+        assert.match(pending.reason, /waiting for approval/);
+
+        instance.state.perm.pendingRequest = { status: 'approved_scheduled', can_cancel: true };
+        assert.match(instance.isPermValid().reason, /hasn't started yet/);
+
+        instance.state.perm.pendingRequest = { status: 'rejected', can_cancel: false };
+        assert.doesNotMatch(String(instance.isPermValid().reason || ''), /Cancel it above/);
+    });
+
+    test('Cancel permanent request calls the permanent endpoint, not the temporary one', async () => {
+        const origFetch = global.fetch;
+        const calls = [];
+        global.fetch = async (url, opts) => {
+            calls.push([String(url), opts && opts.method]);
+            return { ok: true, json: async () => ({ success: true }) };
+        };
+        try {
+            const instance = StopSelector.createStopSelector({ apiBase: 'https://api.example.test', getToken: () => 't' });
+            instance.state.perm.pendingRequest = { status: 'pending_admin_approval', can_cancel: true };
+            await instance.cancelPermanentRequest();
+            assert.deepEqual(calls[0], ['https://api.example.test/student/permanent-stop-change', 'DELETE']);
+            assert.equal(instance.state.perm.pendingRequest, null);
+        } finally {
+            global.fetch = origFetch;
+        }
+    });
+
+    test('Cancel temporary stop cancels the exact change shown in the banner', async () => {
+        const origFetch = global.fetch;
+        const calls = [];
+        global.fetch = async (url, opts) => {
+            calls.push([String(url), opts && opts.method]);
+            return { ok: true, json: async () => ({ success: true }) };
+        };
+        try {
+            const instance = StopSelector.createStopSelector({ apiBase: 'https://api.example.test', getToken: () => 't' });
+            instance.state.temp.activeChange = { request_id: 42, status: 'active', active: true };
+            await instance.cancelActiveTempChange();
+            assert.deepEqual(calls[0], ['https://api.example.test/student/temporary-stop-change?request_id=42', 'DELETE']);
+        } finally {
+            global.fetch = origFetch;
+        }
     });
 });
