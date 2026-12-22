@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>KAMBUS - Student Live Tracking</title>
     <meta name="theme-color" content="#173541">
-    <meta name="description" content="KAMBUS, live bus tracking for KITSW.">
+    <meta name="description" content="KAMBUS, live bus tracking for your college.">
     <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
     <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
@@ -1917,31 +1917,16 @@
         .border-emerald-200 { border-color: #BBDDCB !important; }
         .text-emerald-800 { color: #256B4C !important; }
     </style>
+    <link rel="stylesheet" href="kambus-theme.css">
+    <link rel="stylesheet" href="student.css">
 </head>
 <body class="bg-bg text-navy min-h-screen flex flex-col font-sans">
 <!-- TOP HEADER (Edge-to-Edge with Safe-Area Descent) -->
 <header id="studentAppHeader">
-    <!-- Left: Hamburger Button + Logo & Title -->
-    <div class="flex items-center gap-3 min-w-0 flex-1">
-        <button id="studentMenuBtn" type="button" onclick="openStudentMenuDrawer()" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center shrink-0 border border-slate-200/80 transition active:scale-95" aria-label="Open menu" title="Menu">
-            <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                <line x1="4" y1="6" x2="20" y2="6"/>
-                <line x1="4" y1="12" x2="20" y2="12"/>
-                <line x1="4" y1="18" x2="20" y2="18"/>
-            </svg>
-        </button>
-        <div class="min-w-0 flex flex-col justify-center flex-1">
-            <div class="flex items-center gap-1.5 leading-none shrink-0">
-                <span class="text-[15px] font-black tracking-tight text-slate-900 leading-none shrink-0">KAMBUS</span>
-                <span id="headerStudentBadge" class="inline-flex items-center shrink-0 whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-300/80 text-xs font-extrabold px-1.5 py-0.5 rounded-full uppercase tracking-wider leading-none shadow-2xs">
-                    Student
-                </span>
-            </div>
-            <p id="studentBusRoute" class="text-xs text-slate-500 font-semibold truncate mt-1 leading-tight">
-                <span class="k-skel inline-block w-28 h-3.5">Loading assigned bus...</span>
-            </p>
-        </div>
-    </div>
+    <button id="studentMenuBtn" type="button" onclick="openStudentMenuDrawer()" class="map-fab" aria-label="Open menu">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
+    </button>
+    <span id="headerStudentBadge" class="sr-only">Student</span>
 
     <!-- Header Actions with Guaranteed Universal SVGs -->
     <div class="flex items-center gap-2 shrink-0">
@@ -1959,6 +1944,7 @@
     </div>
 </header>
 
+<div class="alert-stack">
 <!-- SOS ALERT BANNER -->
 <div id="studentSosAlertBanner" class="kx-alert kx-alert--sos hidden" role="alert">
     <span class="kx-alert-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
@@ -1979,50 +1965,7 @@
     </div>
     <button type="button" class="kx-alert-close" onclick="dismissAlertBanner('detour')" aria-label="Dismiss detour alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
 </div>
-
-<!-- BLUE HERO BLOCK (Ultra-Compact, Sleek & Fully Aligned) -->
-<section id="navyHero" class="text-white">
-    <div class="max-w-2xl mx-auto space-y-2">
-        <!-- Row 1: Live Status & Map Button -->
-        <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 min-w-0">
-                <div id="etaLivePill" class="eta-pill" data-state="idle">
-                    <span id="etaDot" class="eta-dot" aria-hidden="true"></span>
-                    <span class="eta-pill-label">Live ETA</span>
-                </div>
-                <span id="etaStatus" class="sr-only">Approaching</span>
-            </div>
-
-            <button id="viewStopOnMap" type="button" aria-label="Show my stop on the map" class="hero-link">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-                <span>My stop</span>
-            </button>
-        </div>
-
-        <!-- Row 2: ETA & Stop Info Card -->
-        <div class="hero-main">
-            <div class="min-w-0 flex-1">
-                <span id="etaHeroLabel" class="text-xs font-semibold text-tint block leading-tight">Estimated arrival</span>
-                <div id="etaValue" class="tabular-nums truncate mt-0.5" aria-live="polite">-- min</div>
-                <div id="myStopEta" class="text-xs text-ok-hero font-semibold mt-1 leading-tight line-clamp-2">Calculating…</div>
-            </div>
-
-            <div class="hero-stop">
-                    <span class="text-xs font-semibold text-tint flex items-center gap-1 leading-tight">
-                        <svg class="w-3.5 h-3.5 text-tint" aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg> <span id="myStopLabel">Pickup Stop</span>
-                    </span>
-                <div id="myStopName" class="hero-stop-name text-sm font-bold text-white mt-1 leading-tight"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></div>
-                <div id="myStopDistance" class="text-xs text-tint truncate mt-0.5 leading-tight">Distance: calculating...</div>
-                <div id="myStopRetryRow" class="hidden mt-1">
-                    <button id="retryMyStop" type="button" class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-xs">Retry</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Hidden elements preserved for JS compatibility -->
-        <div id="etaBar" class="hidden"><div id="etaChip"></div></div>
-    </div>
-</section>
+</div>
 
 <!-- LIVE MAP -->
 <main class="flex-1 min-h-0 relative">
@@ -2039,6 +1982,47 @@
         </svg>
     </button>
 </main>
+
+<!-- ARRIVAL PANEL -->
+<section id="navyHero" class="text-white" aria-label="Bus arrival">
+    <div class="hero-in">
+        <div class="hero-top">
+            <p id="studentBusRoute" class="hero-route"><span class="k-skel inline-block w-28 h-3.5">Loading assigned bus...</span></p>
+            <div id="etaLivePill" class="eta-pill" data-state="idle">
+                <span id="etaDot" class="eta-dot" aria-hidden="true"></span>
+                <span class="eta-pill-label">Live ETA</span>
+            </div>
+            <span id="etaStatus" class="sr-only">Approaching</span>
+        </div>
+        <div class="hero-eta">
+            <div class="min-w-0">
+                <span id="etaHeroLabel" class="hero-label">Estimated arrival</span>
+                <div id="etaValue" class="tabular-nums truncate mt-0.5" aria-live="polite">-- min</div>
+            </div>
+            <button id="viewStopOnMap" type="button" aria-label="Show my stop on the map" class="hero-link">
+                <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 21 3 13 21 11 13"/></svg>
+                <span>My stop</span>
+            </button>
+        </div>
+        <div id="journey" class="journey is-idle" aria-hidden="true">
+            <span class="journey-bus"><svg><use href="icons.svg#icon-bus"/></svg></span>
+            <span class="journey-end"><svg><use href="icons.svg#icon-map-pin"/></svg></span>
+        </div>
+        <div class="hero-foot">
+            <div id="myStopEta" class="hero-status">Calculating…</div>
+            <div class="hero-stop">
+                <span class="sr-only"><span id="myStopLabel">Pickup Stop</span></span>
+                <div id="myStopName" class="hero-stop-name"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></div>
+                <div id="myStopDistance" class="hero-dist">Distance: calculating...</div>
+                <div id="myStopRetryRow" class="hidden mt-1">
+                    <button id="retryMyStop" type="button" class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-xs">Retry</button>
+                </div>
+            </div>
+        </div>
+        <!-- Hidden elements preserved for JS compatibility -->
+        <div id="etaBar" class="hidden"><div id="etaChip"></div></div>
+    </div>
+</section>
 
 <!-- BOTTOM ACTION BAR -->
 <footer id="actionFooter" class="bg-white border-t border-slate-200 p-2.5 sm:p-3.5 space-y-2.5 z-40 shadow-lg">
@@ -2192,32 +2176,22 @@
 
 <!-- DIGITAL PASS MODAL -->
 <div id="passModal" class="kambus-modal-backdrop hidden" aria-label="Bus pass">
-    <div class="kambus-modal-window text-center space-y-4">
-        <button type="button" onclick="togglePassModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold hover:bg-slate-200 flex items-center justify-center transition-colors" aria-label="Close pass">
-            <svg class="w-4 h-4 text-slate-600" aria-hidden="true"><use href="icons.svg#icon-xmark"/></svg>
-        </button>
-
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-ok-bg text-ok text-xs font-bold rounded-full">
-            <svg class="w-3.5 h-3.5 text-emerald-700" aria-hidden="true"><use href="icons.svg#icon-check"/></svg>
-            <span>Pass active</span>
-        </span>
-
-        <div>
-            <h3 id="passStudentName" class="text-xl font-black text-slate-900">Student</h3>
-            <p id="passStudentDetails" class="text-xs text-slate-500 font-semibold"><span class="k-skel inline-block w-32 h-3">Loading profile...</span></p>
+    <div class="kambus-modal-window pass-card">
+        <div class="pass-top">
+            <div class="pass-brand"><img src="kambus-logo.svg" alt=""><span>Bus pass</span></div>
+            <button type="button" onclick="togglePassModal()" class="pass-close" aria-label="Close pass"><svg aria-hidden="true"><use href="icons.svg#icon-xmark"/></svg></button>
+            <h3 id="passStudentName">Student</h3>
+            <p id="passStudentDetails"><span class="k-skel inline-block w-32 h-3">Loading profile...</span></p>
+            <span class="pass-valid"><svg aria-hidden="true"><use href="icons.svg#icon-check"/></svg> Pass active</span>
         </div>
-
-        <!-- QR Box -->
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 inline-flex flex-col items-center justify-center">
-            <div id="passQrCode" class="w-40 h-40 flex items-center justify-center bg-white overflow-hidden rounded-xl">
-                <span class="text-xs text-slate-400 font-semibold">Generating QR...</span>
+        <div class="pass-stub">
+            <i class="pass-notch"></i><i class="pass-notch"></i>
+            <div id="passQrCode"><span class="text-xs text-slate-400 font-semibold">Generating QR...</span></div>
+            <p id="passQrRollCaption"></p>
+            <div class="pass-facts">
+                <div><span>Bus</span><strong id="passBusNumber">--</strong></div>
+                <div><span>Stop</span><strong id="passStopName">--</strong></div>
             </div>
-            <p id="passQrRollCaption" class="mt-2 text-xs font-mono font-bold tracking-wider text-slate-700 uppercase"></p>
-        </div>
-
-        <div class="text-xs text-slate-700 border-t border-slate-100 pt-3 flex justify-between gap-3 font-semibold">
-            <span>Bus: <strong id="passBusNumber" class="text-navy">--</strong></span>
-            <span>Stop: <strong id="passStopName" class="text-navy">--</strong></span>
         </div>
     </div>
 </div>
@@ -3902,6 +3876,29 @@
         if (event.key !== "Escape") return;
         window.kambusHandleBack();
     });
+</script>
+<script>
+// Journey line: slides the bus towards the stop over the last 20 minutes.
+// Reads what the ETA code already shows, so there is one source of truth.
+(function () {
+    const line = document.getElementById("journey");
+    const eta = document.getElementById("etaValue");
+    const pill = document.getElementById("etaLivePill");
+    if (!line || !eta || !pill) return;
+    function draw() {
+        const text = eta.textContent;
+        const nums = text.match(/\d+/g);
+        const live = pill.dataset.state === "live" || pill.dataset.state === "updating";
+        const hours = /\bh(r|rs|our|ours)?\b/i.test(text);
+        const here = /arriv|reached|at (your|the) stop|now/i.test(text);
+        const mins = here ? 0 : nums && !hours ? Number(nums[0]) : 20;
+        line.classList.toggle("is-idle", !live);
+        line.style.setProperty("--p", live ? (1 - Math.min(20, mins) / 20) * 0.88 : 0);
+    }
+    new MutationObserver(draw).observe(eta, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(draw).observe(pill, { attributes: true, attributeFilter: ["data-state"] });
+    draw();
+})();
 </script>
 </body>
 </html>

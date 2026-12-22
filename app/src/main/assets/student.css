@@ -1,0 +1,121 @@
+/* Student home: the map fills the screen, controls float on it, and the
+   arrival panel plus actions sit at the bottom within thumb reach. */
+.map-fab, #studentAppHeader .btn-bell {
+  width: 46px !important; height: 46px !important; min-height: 46px !important; max-height: 46px !important;
+  border: 0 !important; border-radius: 50% !important;
+  background: #fff !important; color: #173541 !important;
+  box-shadow: var(--lift) !important;
+  display: grid !important; place-items: center; padding: 0; cursor: pointer; flex: none;
+}
+.map-fab svg, #studentAppHeader .btn-bell svg { width: 21px; height: 21px; color: #173541; }
+#studentAppHeader {
+  position: absolute !important;
+  background: linear-gradient(rgba(255, 255, 255, .72), rgba(255, 255, 255, 0)) !important;
+  border: 0 !important;
+  pointer-events: none;
+}
+#studentAppHeader > * { pointer-events: auto; }
+#studentAppHeader .btn-pass {
+  height: 46px !important; min-height: 46px !important; max-height: 46px !important;
+  border: 0 !important; border-radius: 999px !important; padding: 0 18px 0 15px !important;
+  font-size: 14px !important; font-weight: 600 !important; box-shadow: var(--lift) !important;
+}
+#studentAppHeader .btn-pass svg { width: 19px; height: 19px; }
+#notificationBadge { top: 9px !important; right: 10px !important; }
+
+.alert-stack {
+  position: absolute; z-index: 45; left: 12px; right: 12px; top: calc(max(var(--safe-top, 0px), 38px) + 64px);
+  display: grid; gap: 8px; pointer-events: none;
+}
+.alert-stack .kx-alert { pointer-events: auto; border: 0; border-radius: 18px; padding: 14px; box-shadow: var(--lift); }
+.alert-stack .kx-alert-close { width: 40px; height: 40px; border-radius: 50%; }
+.alert-stack .kx-alert-call { height: 40px; }
+
+main.flex-1.min-h-0.relative, #map { border-radius: 0 !important; }
+/* Leaflet layers use high z-indexes; keep them under the panels and buttons */
+main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index: 0; }
+#recenterMapButton { width: 46px; height: 46px; bottom: 42px; right: 14px; border: 0 !important; box-shadow: var(--lift) !important; }
+#map .leaflet-top.leaflet-left { top: auto; left: auto; right: 14px; bottom: 98px; }
+#map .leaflet-top.leaflet-left .leaflet-control { margin: 8px 0 0; float: none; }
+#map .leaflet-control-zoom { width: 46px; border: 0 !important; border-radius: 23px !important; box-shadow: var(--lift) !important; }
+#map .leaflet-control-zoom a { width: 46px; height: 42px; line-height: 42px; }
+#map .leaflet-control-rotate { display: none; }
+#map .leaflet-bottom { bottom: 24px; }
+#map .leaflet-control-attribution { font-size: 10px; background: rgba(255, 255, 255, .6); }
+
+/* Arrival panel */
+#navyHero {
+  position: relative; z-index: 41;
+  margin: 0 !important; padding: 18px 20px 42px !important;
+  border-radius: 26px 26px 0 0 !important;
+}
+.hero-in, #actionFooter > * { width: 100%; max-width: 640px; margin-left: auto !important; margin-right: auto !important; }
+.hero-top, .hero-eta, .hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero-route { margin: 0; min-width: 0; font-size: 14px; font-weight: 600; color: #dbe7e9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero-eta { align-items: flex-end; margin-top: 12px; }
+.hero-label { font-size: 13px; color: #a9c5cb; }
+#etaValue { font-size: 46px !important; line-height: 1.05 !important; letter-spacing: -.035em !important; margin-top: 0 !important; }
+#etaValue.is-text { font-size: 21px !important; line-height: 1.25 !important; letter-spacing: -.01em !important; padding: 4px 0; }
+.hero-link { min-height: 44px; padding: 0 16px 0 13px; border: 0; background: rgba(255, 255, 255, .12); font-size: 14px; margin-bottom: 3px; cursor: pointer; }
+.hero-link svg { width: 17px; height: 17px; }
+.hero-foot { align-items: flex-start; font-size: 13px; line-height: 1.35; }
+.hero-foot > * { flex: 1 1 0; min-width: 0; }
+.hero-status { color: #8fded5; font-weight: 600; }
+.hero-stop { border: 0; padding: 0; text-align: right; }
+.hero-stop-name { font-size: 14px; font-weight: 600; color: #fff; }
+.hero-dist { color: #a9c5cb; margin-top: 1px; }
+.eta-pill { padding: 6px 11px; border: 0 !important; }
+.eta-pill-label { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.eta-pill[data-state="live"] { --dot: #6fd6ca; color: #a5e9e1; background: rgba(79, 179, 169, .24); }
+
+/* Driver and actions */
+#actionFooter {
+  position: relative; z-index: 42; margin-top: -24px !important;
+  padding: 16px 18px calc(18px + var(--safe-bottom, 0px)) !important;
+  border: 0 !important; border-radius: 26px 26px 0 0; gap: 16px;
+}
+#driverRow > div:first-child > div:first-child { width: 46px; height: 46px; background: var(--pop-soft); }
+#driverRow > div:first-child > div:first-child svg { color: var(--pop-deep); width: 23px; height: 23px; }
+#driverName { font-size: 16px !important; font-weight: 600 !important; }
+#driverDetails { font-size: 13px !important; }
+#driverPhoneLink { height: 46px !important; border: 0 !important; border-radius: 999px !important; background: var(--pop-soft) !important; color: #12524d !important; font-size: 14px !important; padding: 0 18px 0 15px !important; }
+#driverPhoneLink:hover { background: #d5ece9 !important; }
+#driverComplaintButton { width: 46px !important; height: 46px !important; border-radius: 50% !important; background: #f3f6f6 !important; }
+#driverComplaintButton svg { width: 20px; height: 20px; }
+#actionGrid { gap: 6px; }
+#actionGrid > .action-btn { border: 0 !important; background: transparent !important; min-height: 88px !important; padding: 0 2px !important; gap: 8px !important; }
+#actionGrid > .action-btn:hover:not(:disabled), #actionGrid > .action-btn:disabled { background: transparent !important; }
+#actionGrid > .action-btn svg {
+  width: 54px; height: 54px; padding: 15px; border-radius: 19px; background: #f0f5f5; color: #173541 !important;
+  transition: background-color .15s ease;
+}
+#actionGrid > .action-btn:active:not(:disabled) svg { background: var(--pop-soft); }
+#actionGrid > .action-btn:disabled svg { color: #7a929a !important; }
+#btnNotTravelling.is-skipped { background: transparent !important; }
+#actionGrid > #btnNotTravelling.is-skipped svg { background: #fbf1dc; color: #8a5f0a !important; }
+#missedBusStatus { border: 0; background: var(--ok-bg, #e4f2eb); font-size: 13px; font-weight: 600; }
+
+/* Short phones: keep at least a third of the screen for the map */
+@media (max-height: 700px) {
+  #navyHero { padding-top: 14px !important; }
+  .hero-eta { margin-top: 4px; }
+  #etaValue { font-size: 36px !important; }
+  .journey { margin-top: 6px; margin-bottom: 4px; }
+  #actionFooter { gap: 10px; padding-top: 12px !important; }
+  #actionGrid > .action-btn svg { width: 46px; height: 46px; padding: 12px; border-radius: 16px; }
+  #actionGrid > .action-btn { min-height: 78px !important; }
+  #map .leaflet-control-zoom { display: none; }
+}
+
+/* Menu drawer */
+#studentMenuPanel .drawer-header {
+  padding-bottom: 108px;
+  background: linear-gradient(#173541 38%, rgba(23, 53, 65, 0) 62%), url(brand/login-scene.svg) 50% 100% / 100% auto no-repeat #173541;
+  box-shadow: none;
+}
+.drawer-student-name { font-size: 20px; font-weight: 600; }
+.drawer-bus-stop-badge { background: rgba(15, 37, 48, .72); border: 0; color: #dbe7e9; padding: 5px 12px; }
+.drawer-close-btn { width: 40px; height: 40px; border-radius: 50%; }
+.drawer-item-icon { border: 0 !important; border-radius: 50% !important; width: 42px !important; height: 42px !important; background: var(--pop-soft) !important; color: var(--pop-deep) !important; }
+.drawer-item-label { font-size: 15px !important; font-weight: 600 !important; }
+.drawer-logout-icon { border: 0 !important; border-radius: 50% !important; width: 42px !important; height: 42px !important; }

@@ -413,3 +413,34 @@ input, textarea, .pd-kv, .pd-who b, .pd-facts b, .pd-ev time, .copyable, .select
         .kx-tag--brand { color: #4A6F79; }
         .kx-muted { color: #52707A; }
     
+/* ---------- Finish: softer surfaces, map-first layout ---------- */
+.pd-ibtn{width:44px;height:44px;border-radius:50%}
+#notificationBadge{top:10px;right:11px}
+.pd-mapwrap{height:42dvh}
+.pd-mapctl button{width:46px;height:46px;border-radius:50%;box-shadow:var(--lift)}
+#mapLegend{bottom:38px}
+.pd-chip{padding:7px 14px 7px 7px;box-shadow:var(--lift)}
+.pd-list{margin-top:-26px;border-radius:26px 26px 0 0;padding:20px 16px 8px}
+.pd-list h2{font-size:20px;font-weight:600;letter-spacing:-.015em}
+.pd-list-head a,.pd-link{color:var(--pop-deep);font-size:14px}
+.pd-card,.pd-hcard{border:0;border-radius:22px;box-shadow:0 1px 2px rgba(15,37,48,.05),0 6px 20px rgba(15,37,48,.06)}
+.pd-card.sel{border:0;box-shadow:0 0 0 2px var(--pop),0 6px 20px rgba(15,37,48,.06)}
+.pd-who b{font-size:17px;font-weight:600}
+.pd-pill{font-weight:600}
+.pd-eta{flex-wrap:wrap;align-items:flex-end;border-radius:18px;padding:16px 18px 12px}
+.pd-eta .journey{flex:0 0 calc(100% - 30px)}
+.pd-eta b{font-size:38px;font-weight:600;letter-spacing:-.035em}
+.pd-eta small{flex:1;max-width:none}
+.pd-eta.idle{padding:16px 18px;background:#f3f6f6}
+.pd-eta.idle b{letter-spacing:0}
+.pd-btn{min-height:50px;border-radius:14px;font-weight:600}
+.pd-btn:not(.pri):not(:disabled){background:#eff3f3;border-color:transparent}
+.nav-tab-btn.active,.nav-tab-btn.active svg{color:var(--pop-deep)}
+.pd-tabs{border-top-color:var(--hair)}
+.pd-hist{padding:20px 16px}
+.pd-hist-head h2{font-size:24px;letter-spacing:-.02em}
+.pd-select{border:0;min-height:46px;border-radius:14px;box-shadow:0 1px 2px rgba(15,37,48,.05),0 6px 20px rgba(15,37,48,.06)}
+@media(min-width:900px){.pd-list{margin-top:0;border-radius:0}}
+@media(max-width:899px){.pd-live{grid-template-columns:minmax(0,1fr)}}
+.pd-eta .journey{min-width:0;box-sizing:border-box}
+@media(max-width:380px){#map .leaflet-control-attribution{font-size:9px}}

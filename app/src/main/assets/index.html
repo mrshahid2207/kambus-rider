@@ -690,17 +690,19 @@
         .submit-btn:hover:not(:disabled) { background-color: #0F2530; }
         .field-hint { font-size: 13px; }
     </style>
+    <link rel="stylesheet" href="kambus-theme.css">
 </head>
 <body>
 
 <!-- Campus context preserved in DOM for existing JS logic -->
 <div id="campusBadge" style="display: none;" aria-hidden="true">
-    <span id="campusName">Signing in to KITS Warangal</span>
+    <span id="campusName">Signing in to your college</span>
 </div>
 
 <div class="login-viewport">
     <!-- Top Banner (Flexible height) -->
     <header class="login-banner" id="loginBanner">
+        <img class="login-scene" src="brand/login-scene.svg" alt="" aria-hidden="true">
         <!-- Top Row: Existing Logo in Tile + Wordmark on Left, Language Chip on Right -->
         <div class="banner-top-row">
             <div class="brand-cluster" aria-label="KAMBUS Rider">
@@ -718,7 +720,7 @@
         <!-- Headline & Dynamic Sub Line (Above the 3 features) -->
         <div class="banner-intro" id="bannerIntro">
             <h1 id="loginHeadline" class="banner-headline">Know where your bus is.</h1>
-            <p id="loginSubline" class="banner-subline">Live location, arrival alerts and route details for KITS Warangal.</p>
+            <p id="loginSubline" class="banner-subline">Live location, arrival alerts and route details for your college.</p>
         </div>
 
         <!-- Highlights List (3 features) -->
@@ -861,7 +863,7 @@
             </div>
             <div style="margin-top: 12px;">
                 <label for="regEmail" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Email</label>
-                <input type="email" id="regEmail" required placeholder="student@kitsw.ac.in" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <input type="email" id="regEmail" required placeholder="student@college.edu" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div style="margin-top: 12px;">
                 <label for="regPhone" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Phone Number</label>
@@ -950,7 +952,7 @@
     const LOGIN_TRANSLATIONS = {
         en: {
             login_headline: "Know where your bus is.",
-            login_sub: "Live location, arrival alerts and route details for {campus}.",
+            login_sub: "Live location, arrival alerts and route details for your college.",
             role_student: "Student",
             role_parent: "Parent",
             label_roll: "Roll number",
@@ -975,7 +977,7 @@
         },
         hi: {
             login_headline: "जानें आपकी बस कहाँ है।",
-            login_sub: "{campus} के लिए लाइव लोकेशन, आगमन अलर्ट और रूट विवरण।",
+            login_sub: "आपके कॉलेज के लिए लाइव लोकेशन, आगमन अलर्ट और रूट विवरण।",
             role_student: "छात्र",
             role_parent: "अभिभावक",
             label_roll: "रोल नंबर",
@@ -1000,7 +1002,7 @@
         },
         te: {
             login_headline: "మీ బస్సు ఎక్కడుందో తెలుసుకోండి.",
-            login_sub: "{campus} కోసం లైవ్ లొకేషన్, రాక హెచ్చరికలు మరియు రూట్ వివరాలు.",
+            login_sub: "మీ కాలేజీ కోసం లైవ్ లొకేషన్, రాక హెచ్చరికలు మరియు రూట్ వివరాలు.",
             role_student: "విద్యార్థి",
             role_parent: "తల్లిదండ్రులు",
             label_roll: "రోల్ నంబర్",
@@ -1058,7 +1060,7 @@
     }
 
     function getCampusName() {
-        return localStorage.getItem("kambus_campus_name") || "KITS Warangal";
+        return localStorage.getItem("kambus_campus_name") || "your college";
     }
 
     function initCampusBadge() {

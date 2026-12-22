@@ -141,7 +141,7 @@ window.executeStudentLogout = executeStudentLogout;
 const COLLEGE_LOCATION = {
     latitude: 18.054145359568437,
     longitude: 79.53558731724873,
-    name: "KITSW / College"
+    name: "College"
 };
 
 // ========================================================================
@@ -568,7 +568,7 @@ function updateEtaBanner(location) {
     const fallbackMinutes = roadEta(null);
     lastEtaMinutes = fallbackMinutes;
 
-    setEtaBanner(destinationLabel, `~${fallbackMinutes} mins • Speed unavailable`, true);
+    setEtaBanner(destinationLabel, `~${fallbackMinutes} mins • On the way`, true);
     updateMyStopLive(`~${fallbackMinutes} mins`);
 }
 
@@ -655,7 +655,7 @@ function updateCollegeMarker() {
         className: "",
         html: `
             <div style="
-                width: 32px; height: 32px; border-radius: 4px;
+                width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 3px 10px rgba(15,37,48,.3);
                 background: var(--navy);
                 color: #ffffff;
                 border: 2px solid #ffffff;
@@ -707,7 +707,6 @@ async function loadRouteStops() {
         if (data.college_location?.latitude && data.college_location?.longitude) {
             COLLEGE_LOCATION.latitude = Number(data.college_location.latitude);
             COLLEGE_LOCATION.longitude = Number(data.college_location.longitude);
-            if (data.college_location.name) COLLEGE_LOCATION.name = data.college_location.name;
         }
         temporaryMyBusStops = Array.isArray(data.map_stops) ? data.map_stops : routeStops;
         routeStopsBusId = data.bus_id ?? null;
@@ -883,7 +882,7 @@ const stopIcon = L.divIcon({
     className: "",
     html: `
         <div style="
-            width: 32px; height: 32px; border-radius: 4px;
+            width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 3px 10px rgba(15,37,48,.3);
             background: var(--navy);
             color: #ffffff;
             border: 2px solid #ffffff;
@@ -972,9 +971,9 @@ const busIcon = L.divIcon({
     className: "",
     html: `
         <div style="
-            width:42px;
-            height:42px;
-            background:#256B4C;
+            width:44px;
+            height:44px;
+            background:#1b6f69;
             border:4px solid white;
             border-radius:50%;
             display:flex;
@@ -982,7 +981,7 @@ const busIcon = L.divIcon({
             justify-content:center;
             box-shadow:0 3px 10px rgba(0,0,0,0.25);
         ">
-            <svg style="width:16px;height:16px;color:white;" aria-hidden="true"><use href="icons.svg#icon-bus"/></svg>
+            <svg style="width:19px;height:19px;color:white;" aria-hidden="true"><use href="icons.svg#icon-bus"/></svg>
         </div>
     `,
     iconSize: [42, 42],

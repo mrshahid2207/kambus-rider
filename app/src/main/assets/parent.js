@@ -414,7 +414,7 @@
         const mapContainer = document.getElementById("map");
         if (!mapContainer || typeof L === "undefined") return;
 
-        // Default center Warangal / Telangana area
+        // Default map centre
         map = L.map("map", {
             zoomControl: false,
             attributionControl: false
@@ -801,6 +801,14 @@
         return ["idle", child.live_status_label || "Scheduled"];
     }
 
+    // How close the bus is, over the last 20 minutes of its approach.
+    function journeyLine(etaText) {
+        const n = String(etaText).match(/\d+/);
+        const mins = n ? Math.min(20, Number(n[0])) : /arriv|now|here/i.test(etaText) ? 0 : 20;
+        const p = ((1 - mins / 20) * 0.88).toFixed(2);
+        return `<div class="journey" style="--p:${p}" aria-hidden="true"><span class="journey-bus"><svg><use href="icons.svg#icon-bus"/></svg></span><span class="journey-end"><svg><use href="icons.svg#icon-map-pin"/></svg></span></div>`;
+    }
+
     function renderChildrenCards() {
         const container = document.getElementById("childrenCardsContainer");
         if (!container) return;
@@ -821,7 +829,7 @@
                 : gps.label === "bus offline"
                     ? `<div class="pd-eta idle"><b>Bus offline</b><small>${escapeHtml(gps.subText)}</small></div>`
                 : eta.isLive
-                    ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`
+                    ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small>${journeyLine(eta.etaText)}</div>`
                     : `<div class="pd-eta idle"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`;
             return `
             <article class="pd-card ${selectedChildIndex === index ? "sel" : ""} ${isOff ? "off" : ""}" id="childCard-${cardKey}"
