@@ -277,6 +277,21 @@ function setEtaBanner(status, eta, isLive = false) {
         labelElement.textContent = /offline/i.test(status) ? "Last seen" : "Estimated arrival";
     }
 
+    // No trip: say so plainly instead of showing an empty arrival panel.
+    const notRunning = status === "Trip ended";
+    const hero = document.getElementById("navyHero");
+    const unassigned = status === "No bus assigned yet";
+    if (unassigned && labelElement) labelElement.textContent = "To get a bus";
+    if (hero?.classList) {
+        hero.classList.toggle("is-off", notRunning || unassigned);
+        hero.classList.toggle("is-unassigned", unassigned);
+    }
+    if (notRunning) {
+        etaElement.textContent = "Bus is not running";
+        if (labelElement) labelElement.textContent = "Right now";
+        if (detailElement) detailElement.textContent = "Live location starts with the next trip";
+    }
+
     etaElement.className = "tabular-nums truncate mt-0.5" + (String(main).length > 10 ? " is-text" : "");
 
     // Indicator state is handled entirely in CSS (see .eta-pill in student.html):
@@ -1408,7 +1423,7 @@ function showUnassignedState() {
     set("myStopEta", "");
     set("myStopDistance", "Ask the transport office");
     set("driverName", "No driver yet");
-    set("driverDetails", "Waiting for bus assignment");
+    set("driverDetails", "Not assigned");
     const phone = document.getElementById("driverPhoneLink");
     if (phone) {
         phone.removeAttribute("href");
@@ -3252,8 +3267,8 @@ function renderDriverPollsList() {
                 <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #E4F2EB; border: 1.5px solid #BBDDCB; display: flex; align-items: center; justify-content: center; color: #256B4C;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 24px; height: 24px;"><polyline points="20 6 9 17 4 12"/></svg>
                 </div>
-                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #173541;">All Caught Up!</p>
-                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #52707A; line-height: 1.4;">No pending corroboration polls at this time.</p>
+                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #173541;">Nothing to review</p>
+                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #52707A; line-height: 1.4;">Reports from other students will appear here.</p>
             </div>
         `;
         return;

@@ -650,7 +650,7 @@
 
         return {
             dotClass: "gps-dot-live live-pulse-dot",
-            label: "live GPS",
+            label: "Live location",
             textClass: "gps-text-live",
             subText: eta.isLive ? `${eta.etaText} • ${eta.distanceText}` : "Tracking active"
         };

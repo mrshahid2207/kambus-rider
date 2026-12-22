@@ -1422,7 +1422,7 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 const currentVal = el.value;
-                const opts = ['<option value="">-- Choose Registered Stop --</option>']
+                const opts = ['<option value="">Choose a stop</option>']
                     .concat(groupedStops.map(g => `<option value="${g.primaryStopId}">${g.displayLabel}</option>`));
                 el.innerHTML = opts.join("");
                 if (currentVal) el.value = currentVal;

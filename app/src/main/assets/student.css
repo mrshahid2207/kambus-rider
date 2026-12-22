@@ -119,3 +119,11 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 .drawer-item-icon { border: 0 !important; border-radius: 50% !important; width: 42px !important; height: 42px !important; background: var(--pop-soft) !important; color: var(--pop-deep) !important; }
 .drawer-item-label { font-size: 15px !important; font-weight: 600 !important; }
 .drawer-logout-icon { border: 0 !important; border-radius: 50% !important; width: 42px !important; height: 42px !important; }
+
+/* No trip running: a calm message, not an empty arrival panel */
+#navyHero.is-off #etaLivePill, #navyHero.is-off .journey, #navyHero.is-off #myStopDistance { display: none; }
+#navyHero.is-off .hero-foot { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .12); }
+#navyHero.is-off .hero-stop { display: none; }
+#navyHero.is-off #myStopEta { color: #c9dadd; font-weight: 400; max-width: none; white-space: normal; }
+#navyHero.is-unassigned #viewStopOnMap, #navyHero.is-unassigned .hero-foot { display: none; }
+.hero-dist:empty { display: none; }

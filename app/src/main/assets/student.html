@@ -2013,7 +2013,7 @@
             <div class="hero-stop">
                 <span class="sr-only"><span id="myStopLabel">Pickup Stop</span></span>
                 <div id="myStopName" class="hero-stop-name"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></div>
-                <div id="myStopDistance" class="hero-dist">Distance: calculating...</div>
+                <div id="myStopDistance" class="hero-dist"></div>
                 <div id="myStopRetryRow" class="hidden mt-1">
                     <button id="retryMyStop" type="button" class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-xs">Retry</button>
                 </div>
@@ -2091,7 +2091,7 @@
             <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16"/><path d="M8 21v-4M16 21v-4"/><line x1="3" y1="3" x2="21" y2="21"/></svg></div>
             <div class="kx-head-text">
                 <h3 class="kx-title">Missed your bus?</h3>
-                <p class="kx-sub">Get an alt bus for today</p>
+                <p class="kx-sub">Find another bus for today</p>
             </div>
             <button type="button" onclick="closeMissedBusModal()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
@@ -2106,7 +2106,7 @@
 
             <button id="confirmMissedBusBtn" type="button" onclick="requestAlternativeBus()" class="kx-btn kx-btn--primary">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span>Find My Alt Bus</span>
+                <span>Find another bus</span>
             </button>
             <button type="button" onclick="closeMissedBusModal()" class="kx-btn kx-btn--quiet">Cancel</button>
         </div>
@@ -2231,7 +2231,7 @@
 
             <!-- Form: Schedule / Update Not Travelling Window -->
             <div id="notTravellingForm">
-                <p class="kx-note" style="margin-bottom: 14px;">Driver will see 0 pickups for your stop during this window. Your assigned stop remains completely safe.</p>
+                <p class="kx-note" style="margin-bottom: 14px;">The driver will not expect you on these days. Your regular stop does not change.</p>
 
                 <!-- Quick Preset Chips -->
                 <div class="mb-3">
@@ -2256,7 +2256,7 @@
                 </div>
 
                 <div class="text-xs text-slate-500 mb-3" id="notTravellingSummaryHint">
-                    Auto-reverts on the day after end date.
+                    You are back on the list the day after the end date.
                 </div>
 
                 <button id="btnConfirmNotTravellingSubmit" type="button" onclick="submitNotTravellingWindow()" class="kx-btn kx-btn--primary w-full">
@@ -2314,7 +2314,7 @@
                 <div id="stopSelectorTempActiveBanner" class="hidden"></div>
 
                 <div style="background: #E4F2EB; border: 1px solid #BBDDCB; border-radius: 12px; padding: 10px 14px; font-size: 12px; color: #256B4C; line-height: 1.4;">
-                    <strong>Instant schedule (no approval needed):</strong> Choose morning only, evening only, or both. No auto-fill between them.
+                    <strong>No approval needed.</strong> Change your morning stop, your evening stop, or both.
                 </div>
 
                 <!-- Toggles for AM and PM -->
@@ -2341,7 +2341,7 @@
                             <span>No stop selected</span>
                         </div>
                         <select id="stopSelectorTempMorningSelect" onchange="window.StopSelector && window.StopSelector.onSelectStop('temp', 'morning', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #CBD6D9; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
-                            <option value="">-- Choose Registered Stop --</option>
+                            <option value="">Choose a stop</option>
                         </select>
                     </div>
 
@@ -2367,7 +2367,7 @@
                             <span>No stop selected</span>
                         </div>
                         <select id="stopSelectorTempEveningSelect" onchange="window.StopSelector && window.StopSelector.onSelectStop('temp', 'evening', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #CBD6D9; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
-                            <option value="">-- Choose Registered Stop --</option>
+                            <option value="">Choose a stop</option>
                         </select>
                     </div>
                 </div>
@@ -2411,7 +2411,7 @@
                         <span>No stop selected</span>
                     </div>
                     <select id="stopSelectorPermMorningSelect" onchange="window.StopSelector && window.StopSelector.onSelectStop('perm', 'morning', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #CBD6D9; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
-                        <option value="">-- Choose Registered Stop --</option>
+                        <option value="">Choose a stop</option>
                     </select>
                 </div>
 
@@ -2440,7 +2440,7 @@
                         <span>No stop selected</span>
                     </div>
                     <select id="stopSelectorPermEveningSelect" disabled onchange="window.StopSelector && window.StopSelector.onSelectStop('perm', 'evening', this.value)" style="width: 100%; min-height: 38px; border: 1px solid #CBD6D9; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #ffffff;">
-                        <option value="">-- Choose Registered Stop --</option>
+                        <option value="">Choose a stop</option>
                     </select>
                 </div>
 
@@ -2627,7 +2627,7 @@
                     Driver
                 </button>
                 <button type="button" id="complaintTargetStudentBtn" onclick="setComplaintTargetType('student')" role="tab" aria-selected="false" aria-controls="studentComplaintFormView" class="kx-segmented-btn">
-                    Student (Peer)
+                    Student
                 </button>
             </div>
 
@@ -2736,7 +2736,7 @@
             </div>
             <div class="kx-head-text">
                 <h3 class="kx-title">Driver Polls</h3>
-                <p class="kx-sub">Review and verify reported issues</p>
+                <p class="kx-sub">Did you see it too? Help the college check reports</p>
             </div>
             <button type="button" onclick="closeDriverPollsModal()" class="kx-close" aria-label="Close">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -2855,7 +2855,7 @@
                     <p class="student-modal-sub">View and edit your personal details</p>
                 </div>
             </div>
-            <button type="button" onclick="closeStudentProfileModal()" class="student-modal-close" aria-label="Close modal">&times;</button>
+            <button type="button" onclick="closeStudentProfileModal()" class="student-modal-close" aria-label="Close modal"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="icons.svg#icon-xmark"/></svg></button>
         </div>
 
         <form id="studentProfileForm" onsubmit="submitStudentProfile(event)" class="student-modal-form">
@@ -2866,16 +2866,16 @@
                 <!-- Bus & Stop Card (Read-only status) -->
                 <div class="student-info-card">
                     <div class="student-info-card-header">
-                        <span class="student-info-card-title">Registered Route Assignment</span>
+                        <span class="student-info-card-title">Your bus</span>
                         <span id="profileRollBadge" class="student-info-badge">--</span>
                     </div>
                     <div class="student-info-grid">
                         <div>
-                            <span class="student-info-label">Assigned Bus:</span>
+                            <span class="student-info-label">Bus</span>
                             <p id="profileAssignedBus" class="student-info-value">--</p>
                         </div>
                         <div>
-                            <span class="student-info-label">Registered Stop:</span>
+                            <span class="student-info-label">Stop</span>
                             <p id="profileAssignedStop" class="student-info-value">--</p>
                         </div>
                     </div>
