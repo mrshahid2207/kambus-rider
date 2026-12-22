@@ -49,7 +49,7 @@
         return element.innerHTML;
     }
 
-    const COLLEGE_LOCATION = window.COLLEGE_LOCATION || { latitude: 18.054145359568437, longitude: 79.53558712768555, name: "College Campus" };
+    const COLLEGE_LOCATION = window.COLLEGE_LOCATION || { latitude: 18.054145359568437, longitude: 79.53558712768555, name: "College" };
     window.COLLEGE_LOCATION = COLLEGE_LOCATION;
 
     // Module State
@@ -87,7 +87,7 @@
     };
 
     function temporaryDirectionColor() {
-        return temporaryStopDirection === "evening" ? "#dc2626" : "#16a34a";
+        return temporaryStopDirection === "evening" ? "#B02A34" : "#256B4C";
     }
 
     function hasTemporaryCoordinates(latitude, longitude) {
@@ -120,8 +120,9 @@
 
     function getTemporaryRouteWaypoints(stops) {
         const waypoints = [...stops.filter(stop =>
+            COLLEGE_LOCATION.unknown ||
             Math.abs(Number(stop.latitude) - COLLEGE_LOCATION.latitude) >= 0.0001 ||
-            Math.abs(Number(stop.longitude) - COLLEGE_LOCATION.longitude) >= 0.0001), COLLEGE_LOCATION];
+            Math.abs(Number(stop.longitude) - COLLEGE_LOCATION.longitude) >= 0.0001), ...(COLLEGE_LOCATION.unknown ? [] : [COLLEGE_LOCATION])];
         return temporaryStopDirection === "evening" ? waypoints.reverse() : waypoints;
     }
 
@@ -322,7 +323,7 @@
         }
         const markerStops = stops;
         markerStops.forEach(stop => {
-            const markerColor = stop.affected_directions?.includes(temporaryStopDirection) ? "#f97316" : "#2563eb";
+            const markerColor = stop.affected_directions?.includes(temporaryStopDirection) ? "#E8B04A" : "#4A6F79";
             const marker = L.circleMarker([Number(stop.latitude), Number(stop.longitude)], {
                 radius: 7, color: markerColor, fillColor: markerColor, fillOpacity: 0.8, weight: 2
             }).addTo(tempStopPickerMap);
@@ -619,7 +620,7 @@
         if (!container) return;
 
         const effectiveAssignedStop = currentTemporaryContext?.assignedStop || window.assignedStop;
-        let centre = [18.054145, 79.535587];
+        let centre = [COLLEGE_LOCATION.latitude, COLLEGE_LOCATION.longitude];
         if (effectiveAssignedStop?.latitude && effectiveAssignedStop?.longitude) {
             centre = [effectiveAssignedStop.latitude, effectiveAssignedStop.longitude];
         } else if (routeStops?.length > 0 && routeStops[0].latitude) {
@@ -704,7 +705,7 @@
         if (!pickupMarker) {
             const icon = L.divIcon({
                 className: "",
-                html: `<div style="width:28px;height:28px;background:#16a34a;border:2px solid #FFFFFF;border-radius:50% 50% 50% 0;transform:rotate(-45deg);"></div>`,
+                html: `<div style="width:28px;height:28px;background:#256B4C;border:2px solid #FFFFFF;border-radius:50% 50% 50% 0;transform:rotate(-45deg);"></div>`,
                 iconSize: [28, 28],
                 iconAnchor: [14, 28]
             });
@@ -853,7 +854,7 @@
         modalDiv.id = "temporaryStopModal";
         modalDiv.className = "kambus-modal-backdrop hidden";
         modalDiv.innerHTML = `
-        <div class="kx-sheet kx-sheet--sky kx-modal-window kambus-modal-window" style="max-width: 420px; border-radius: 16px !important; max-height: calc(100dvh - 48px); overflow: hidden; margin: auto;">
+        <div class="kx-sheet kx-modal-window kambus-modal-window" style="max-width: 420px; border-radius: 16px !important; max-height: calc(100dvh - 48px); overflow: hidden; margin: auto;">
             <div class="kx-head">
                 <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
                 <div class="kx-head-text">
@@ -871,9 +872,9 @@
                     <div id="tempStopPickerMap"></div>
                 </div>
                 <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px" aria-label="Map legend">
-                    <span><b style="color:#2563eb">●</b> Normal stop</span>
-                    <span><b style="color:#f97316">●</b> Temp/replacement stop</span>
-                    <span><b style="color:#16a34a">●</b> Pickup</span>
+                    <span><b style="color:#4A6F79">●</b> Normal stop</span>
+                    <span><b style="color:#E8B04A">●</b> Temp/replacement stop</span>
+                    <span><b style="color:#256B4C">●</b> Pickup</span>
                     <button type="button" onclick="window.setTemporaryMapHeading(false)">Reset north</button>
                     <button type="button" onclick="window.setTemporaryMapHeading(true)">Follow heading</button>
                 </div>

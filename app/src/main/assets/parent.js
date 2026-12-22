@@ -18,18 +18,18 @@
         {
             id: "blue",
             name: "Blue",
-            primary: "#2563eb",
+            primary: "#2F6690",
             secondary: "#1d4ed8",
             bgLight: "#eff6ff",
             border: "#bfdbfe",
-            text: "#1e40af",
+            text: "#173541",
             badgeBg: "#dbeafe",
             badgeText: "#1e40af"
         },
         {
             id: "emerald",
             name: "Emerald",
-            primary: "#059669",
+            primary: "#256B4C",
             secondary: "#047857",
             bgLight: "#ecfdf5",
             border: "#a7f3d0",
@@ -40,7 +40,7 @@
         {
             id: "amber",
             name: "Amber",
-            primary: "#d97706",
+            primary: "#9A6A12",
             secondary: "#b45309",
             bgLight: "#fffbeb",
             border: "#fde68a",
@@ -51,7 +51,7 @@
         {
             id: "purple",
             name: "Purple",
-            primary: "#7c3aed",
+            primary: "#6B5B95",
             secondary: "#6d28d9",
             bgLight: "#f5f3ff",
             border: "#ddd6fe",
@@ -62,7 +62,7 @@
         {
             id: "rose",
             name: "Rose",
-            primary: "#e11d48",
+            primary: "#A8485A",
             secondary: "#be123c",
             bgLight: "#fff1f2",
             border: "#fecdd3",
@@ -73,7 +73,7 @@
         {
             id: "teal",
             name: "Teal",
-            primary: "#0d9488",
+            primary: "#2E7D7A",
             secondary: "#0f766e",
             bgLight: "#f0fdfa",
             border: "#99f6e4",
@@ -84,7 +84,7 @@
         {
             id: "orange",
             name: "Orange",
-            primary: "#ea580c",
+            primary: "#B5562B",
             secondary: "#c2410c",
             bgLight: "#fff7ed",
             border: "#fed7aa",
@@ -95,7 +95,7 @@
         {
             id: "indigo",
             name: "Indigo",
-            primary: "#4f46e5",
+            primary: "#4F5D95",
             secondary: "#4338ca",
             bgLight: "#eef2ff",
             border: "#c7d2fe",
@@ -131,6 +131,7 @@
     let busMarkers = {}; // bus_id -> L.Marker
     let stopMarkers = {}; // child_id -> L.Marker
     let routePolylines = {}; // child_id -> L.Polyline
+    const trafficLayers = {};   // bus id -> slow stretches on the map
 
     // --------------------------------------------------------------------
     // Utility Functions
@@ -414,7 +415,7 @@
         const mapContainer = document.getElementById("map");
         if (!mapContainer || typeof L === "undefined") return;
 
-        // Default center Warangal / Telangana area
+        // Default map centre
         map = L.map("map", {
             zoomControl: false,
             attributionControl: false
@@ -517,7 +518,7 @@
                     <div class="stop-marker-bubble" style="border-color:${color.primary};color:${color.primary};">
                         <svg style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;" viewBox="0 0 24 24"><use href="icons.svg#icon-map-pin"/></svg>
                     </div>
-                    <span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.95);color:#0f172a;padding:1px 5px;border-radius:3px;border:1px solid #cbd5e1;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-top:2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    <span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.95);color:#173541;padding:1px 5px;border-radius:3px;border:1px solid #CBD6D9;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-top:2px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                         ${escapeHtml(stopName || childName + "'s Stop")}
                     </span>
                 </div>
@@ -593,7 +594,8 @@
         // No route line on the parent screen, so estimate road distance from the
         // straight line (shared helper in eta-engine.js) and clamp the speed.
         const etaLib = window.KambusEta;
-        const minutes = etaLib
+        const trafficEta = window.KambusTraffic?.stopEta(busLoc.traffic, child.stop_id) ?? null;
+        const minutes = trafficEta !== null ? trafficEta : etaLib
             ? etaLib.etaMinutes(distanceM * etaLib.ROAD_FACTOR, speedKmh, 0)
             : Math.max(1, Math.ceil(distanceM / ((speedKmh * 1000) / 60)));
 
@@ -650,7 +652,7 @@
 
         return {
             dotClass: "gps-dot-live live-pulse-dot",
-            label: "live GPS",
+            label: "Live location",
             textClass: "gps-text-live",
             subText: eta.isLive ? `${eta.etaText} • ${eta.distanceText}` : "Tracking active"
         };
@@ -801,6 +803,14 @@
         return ["idle", child.live_status_label || "Scheduled"];
     }
 
+    // How close the bus is, over the last 20 minutes of its approach.
+    function journeyLine(etaText) {
+        const n = String(etaText).match(/\d+/);
+        const mins = n ? Math.min(20, Number(n[0])) : /arriv|now|here/i.test(etaText) ? 0 : 20;
+        const p = ((1 - mins / 20) * 0.88).toFixed(2);
+        return `<div class="journey" style="--p:${p}" aria-hidden="true"><span class="journey-bus"><svg><use href="icons.svg#icon-bus"/></svg></span><span class="journey-end"><svg><use href="icons.svg#icon-map-pin"/></svg></span></div>`;
+    }
+
     function renderChildrenCards() {
         const container = document.getElementById("childrenCardsContainer");
         if (!container) return;
@@ -821,8 +831,12 @@
                 : gps.label === "bus offline"
                     ? `<div class="pd-eta idle"><b>Bus offline</b><small>${escapeHtml(gps.subText)}</small></div>`
                 : eta.isLive
-                    ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`
+                    ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small>${journeyLine(eta.etaText)}</div>`
                     : `<div class="pd-eta idle"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`;
+            const traffic = eta.isLive && !isOff && gps.label !== "bus offline" ? busLoc.traffic : null;
+            const delayText = window.KambusTraffic?.label(traffic) || "";
+            const delayBlock = delayText
+                ? `<div class="pd-delay ${traffic.level === "heavy" ? "is-heavy" : ""}"><svg aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>${escapeHtml(delayText)}</div>` : "";
             return `
             <article class="pd-card ${selectedChildIndex === index ? "sel" : ""} ${isOff ? "off" : ""}" id="childCard-${cardKey}"
                      data-child-id="${cardKey}" style="--c:${color.primary}" tabindex="0"
@@ -834,6 +848,7 @@
                     <span class="pd-pill ${pillCls}">${escapeHtml(pillText)}</span>
                 </div>
                 ${etaBlock}
+                ${delayBlock}
                 <div class="pd-gps"><span class="gps-dot ${gps.dotClass}"></span><span class="${gps.textClass}">${escapeHtml(gps.label)}</span></div>
                 <div class="pd-facts">
                     <div><span>Route</span><b>${escapeHtml(child.route_name || "Standard route")}</b></div>
@@ -930,13 +945,25 @@
                 marker.bindPopup(`
                     <div style="font-family:sans-serif;padding:2px;">
                         <strong style="color:#173541;font-size:13px;">Bus ${escapeHtml(group.busNumber)}</strong>
-                        <p style="margin:4px 0 0;font-size:12px;color:#475569;">Assigned to: ${escapeHtml(childNames.join(", "))}</p>
-                        <p style="margin:2px 0 0;font-size:12px;color:#059669;">Speed: ${Math.round(loc.speed || 0)} km/h</p>
+                        <p style="margin:4px 0 0;font-size:12px;color:#52707A;">Assigned to: ${escapeHtml(childNames.join(", "))}</p>
+                        <p style="margin:2px 0 0;font-size:12px;color:#256B4C;">Speed: ${Math.round(loc.speed || 0)} km/h</p>
                     </div>
                 `);
                 busMarkers[busId] = marker;
             }
         });
+
+        // Slow stretches of road on the way
+        if (typeof KambusTraffic !== "undefined") {
+            Object.keys(trafficLayers).forEach(id => {
+                if (!hasValidCoords(busLocations[id])) KambusTraffic.draw(L, trafficLayers[id], null);
+            });
+            Object.keys(busLocations).forEach(id => {
+                if (!hasValidCoords(busLocations[id])) return;
+                trafficLayers[id] = trafficLayers[id] || L.layerGroup().addTo(map);
+                KambusTraffic.draw(L, trafficLayers[id], busLocations[id].traffic);
+            });
+        }
 
         // 2. Update Stop Markers & Polylines per child
         linkedChildren.forEach((child, index) => {

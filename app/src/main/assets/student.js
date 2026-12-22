@@ -138,11 +138,28 @@ window.executeStudentLogout = executeStudentLogout;
 })();
 
 // Authoritative College Coordinates (fallback default)
-const COLLEGE_LOCATION = {
+// One object for every map in the app: temporary-stop.js creates it first.
+const COLLEGE_LOCATION = window.COLLEGE_LOCATION || {
     latitude: 18.054145359568437,
     longitude: 79.53558731724873,
-    name: "KITSW / College"
+    name: "College"
 };
+window.COLLEGE_LOCATION = COLLEGE_LOCATION;
+
+/** The college as a list of map points: empty while nobody has placed it. */
+function collegePoints() {
+    return COLLEGE_LOCATION.unknown ? [] : [{ latitude: COLLEGE_LOCATION.latitude, longitude: COLLEGE_LOCATION.longitude }];
+}
+
+function applyCollegeLocation(place) {
+    if (place === undefined) return;  // older server
+    COLLEGE_LOCATION.unknown = !(place?.latitude && place?.longitude);
+    if (!COLLEGE_LOCATION.unknown) {
+        COLLEGE_LOCATION.latitude = Number(place.latitude);
+        COLLEGE_LOCATION.longitude = Number(place.longitude);
+    }
+    updateCollegeMarker();
+}
 
 // ========================================================================
 // GLOBAL VARIABLES
@@ -277,7 +294,22 @@ function setEtaBanner(status, eta, isLive = false) {
         labelElement.textContent = /offline/i.test(status) ? "Last seen" : "Estimated arrival";
     }
 
-    etaElement.className = "tabular-nums truncate mt-0.5";
+    // No trip: say so plainly instead of showing an empty arrival panel.
+    const notRunning = status === "Trip ended";
+    const hero = document.getElementById("navyHero");
+    const unassigned = status === "No bus assigned yet";
+    if (unassigned && labelElement) labelElement.textContent = "To get a bus";
+    if (hero?.classList) {
+        hero.classList.toggle("is-off", notRunning || unassigned);
+        hero.classList.toggle("is-unassigned", unassigned);
+    }
+    if (notRunning) {
+        etaElement.textContent = "Bus is not running";
+        if (labelElement) labelElement.textContent = "Right now";
+        if (detailElement) detailElement.textContent = "Live location starts with the next trip";
+    }
+
+    etaElement.className = "tabular-nums truncate mt-0.5" + (String(main).length > 10 ? " is-text" : "");
 
     // Indicator state is handled entirely in CSS (see .eta-pill in student.html):
     //   live     -> green dot with a pulsing ring
@@ -333,6 +365,7 @@ function setBusMarkerOffline(isOffline) {
 // Show the last known position greyed out, with how long ago it was seen,
 // instead of hiding the bus or claiming the trip ended.
 function showBusOffline(location) {
+    showTraffic(null);
     const latitude = Number(location?.latitude);
     const longitude = Number(location?.longitude);
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
@@ -520,6 +553,18 @@ function updateEtaBanner(location) {
         return;
     }
 
+    // Best estimate: the server knows how long each road usually takes and how
+    // slow it is right now. Without that, work it out from distance and speed.
+    const trafficEta = window.KambusTraffic?.stopEta(location.traffic, assignedStop.id) ?? null;
+    if (trafficEta !== null) {
+        stoppedSince = null;
+        lastMovingEtaMinutes = trafficEta;
+        lastEtaMinutes = trafficEta;
+        setEtaBanner(destinationLabel, `~${trafficEta} mins`, true);
+        updateMyStopLive(`~${trafficEta} mins`);
+        return;
+    }
+
     let speedKmh =
         location?.speed === null || location?.speed === undefined || location?.speed === ""
             ? null
@@ -568,7 +613,7 @@ function updateEtaBanner(location) {
     const fallbackMinutes = roadEta(null);
     lastEtaMinutes = fallbackMinutes;
 
-    setEtaBanner(destinationLabel, `~${fallbackMinutes} mins • Speed unavailable`, true);
+    setEtaBanner(destinationLabel, `~${fallbackMinutes} mins • On the way`, true);
     updateMyStopLive(`~${fallbackMinutes} mins`);
 }
 
@@ -650,12 +695,13 @@ function updateCollegeMarker() {
         map.removeLayer(collegeMarker);
         collegeMarker = null;
     }
+    if (COLLEGE_LOCATION.unknown) return;
 
     const collegeIcon = L.divIcon({
         className: "",
         html: `
             <div style="
-                width: 32px; height: 32px; border-radius: 4px;
+                width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 3px 10px rgba(15,37,48,.3);
                 background: var(--navy);
                 color: #ffffff;
                 border: 2px solid #ffffff;
@@ -704,11 +750,7 @@ async function loadRouteStops() {
         if (version !== studentAssignmentVersion) return;
         routeStops = Array.isArray(data.stops) ? data.stops : [];
         currentRouteStopsTripType = data.trip_type || (data.is_evening ? "evening" : "morning");
-        if (data.college_location?.latitude && data.college_location?.longitude) {
-            COLLEGE_LOCATION.latitude = Number(data.college_location.latitude);
-            COLLEGE_LOCATION.longitude = Number(data.college_location.longitude);
-            if (data.college_location.name) COLLEGE_LOCATION.name = data.college_location.name;
-        }
+        applyCollegeLocation(data.college_location);
         temporaryMyBusStops = Array.isArray(data.map_stops) ? data.map_stops : routeStops;
         routeStopsBusId = data.bus_id ?? null;
         window.routeStops = routeStops;
@@ -771,7 +813,7 @@ async function fetchAndDrawStudentRoute(force = false) {
         // Evening: College -> Stop N -> ... -> Stop 2 -> Stop 1
         const waypoints = isEvening
             ? [
-                { latitude: COLLEGE_LOCATION.latitude, longitude: COLLEGE_LOCATION.longitude },
+                ...collegePoints(),
                 ...sortedStops.map(s => ({
                     latitude: Number(s.latitude),
                     longitude: Number(s.longitude)
@@ -782,10 +824,7 @@ async function fetchAndDrawStudentRoute(force = false) {
                     latitude: Number(s.latitude),
                     longitude: Number(s.longitude)
                 })),
-                {
-                    latitude: COLLEGE_LOCATION.latitude,
-                    longitude: COLLEGE_LOCATION.longitude
-                }
+                ...collegePoints()
               ];
 
         if (waypoints.length < 2) return;
@@ -883,7 +922,7 @@ const stopIcon = L.divIcon({
     className: "",
     html: `
         <div style="
-            width: 32px; height: 32px; border-radius: 4px;
+            width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 3px 10px rgba(15,37,48,.3);
             background: var(--navy);
             color: #ffffff;
             border: 2px solid #ffffff;
@@ -972,9 +1011,9 @@ const busIcon = L.divIcon({
     className: "",
     html: `
         <div style="
-            width:42px;
-            height:42px;
-            background:#256B4C;
+            width:44px;
+            height:44px;
+            background:#1b6f69;
             border:4px solid white;
             border-radius:50%;
             display:flex;
@@ -982,14 +1021,33 @@ const busIcon = L.divIcon({
             justify-content:center;
             box-shadow:0 3px 10px rgba(0,0,0,0.25);
         ">
-            <svg style="width:16px;height:16px;color:white;" aria-hidden="true"><use href="icons.svg#icon-bus"/></svg>
+            <svg style="width:19px;height:19px;color:white;" aria-hidden="true"><use href="icons.svg#icon-bus"/></svg>
         </div>
     `,
     iconSize: [42, 42],
     iconAnchor: [21, 21]
 });
 
+// The slow stretches on the map and the delay line under the arrival time.
+let trafficLayer = null;
+function showTraffic(traffic) {
+    const lib = window.KambusTraffic;
+    if (!lib) return;
+    const note = document.getElementById("trafficNote");
+    if (note) {
+        const text = lib.label(traffic);
+        const label = note.querySelector("span");
+        if (label && label.textContent !== text) label.textContent = text;
+        note.classList.toggle("hidden", !text);
+        note.classList.toggle("is-heavy", traffic?.level === "heavy");
+    }
+    if (typeof L === "undefined" || !map) return;
+    if (!trafficLayer) trafficLayer = L.layerGroup().addTo(map);
+    lib.draw(L, trafficLayer, traffic);
+}
+
 function removeBusMarker() {
+    showTraffic(null);
     if (busMarker && map) {
         map.removeLayer(busMarker);
     }
@@ -1152,6 +1210,7 @@ async function fetchBusLocation() {
             wait_stop_id: data.wait_stop_id ?? null,
             wait_stop_name: data.wait_stop_name ?? null,
             wait_minutes: data.wait_minutes ?? null,
+            traffic: data.traffic ?? null,
             stop_passed: data.stop_passed === true || studentStopPassed
         };
 
@@ -1167,6 +1226,7 @@ async function fetchBusLocation() {
         if (typeof window.updateTemporaryMapHeading === "function") window.updateTemporaryMapHeading();
         updateBusOnMap(locationData);
         setBusMarkerOffline(false);
+        showTraffic(locationData.traffic);
         updateEtaBanner(locationData);
     } catch (error) {
         if (version !== studentAssignmentVersion) return;
@@ -1336,6 +1396,7 @@ function applyStopDataFromPayload(stopData) {
     }
 
     assignedStop = {
+        id: stopData.stop_id,   // the arrival and wait code compares with this
         stop_id: stopData.stop_id,
         name: stopData.stop_name || stopData.name || "Assigned Stop",
         latitude: Number(stopData.latitude),
@@ -1409,7 +1470,7 @@ function showUnassignedState() {
     set("myStopEta", "");
     set("myStopDistance", "Ask the transport office");
     set("driverName", "No driver yet");
-    set("driverDetails", "Waiting for bus assignment");
+    set("driverDetails", "Not assigned");
     const phone = document.getElementById("driverPhoneLink");
     if (phone) {
         phone.removeAttribute("href");
@@ -1731,7 +1792,7 @@ function renderStudentPassQr() {
             text: String(roll).trim().toUpperCase(),
             width: 160,
             height: 160,
-            colorDark: "#0F172A",
+            colorDark: "#173541",
             colorLight: "#FFFFFF",
             correctLevel: QRCode.CorrectLevel.M
         });
@@ -1901,7 +1962,7 @@ function recenterMap() {
         return;
     }
 
-    if (COLLEGE_LOCATION) {
+    if (!COLLEGE_LOCATION.unknown) {
         map.setView([COLLEGE_LOCATION.latitude, COLLEGE_LOCATION.longitude], 14, { animate: true });
     }
 
@@ -2023,7 +2084,7 @@ function updateWaitRequestButton() {
         btn.className = "action-btn";
         if (icon) {
             icon.className = "shrink-0 flex items-center";
-            icon.innerHTML = '<svg class="w-4 h-4 text-amber-700" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
+            icon.innerHTML = '<svg class="w-4 h-4" aria-hidden="true"><use href="icons.svg#icon-clock"/></svg>';
         }
         if (text) text.innerText = "Request Wait";
     } else {
@@ -2746,6 +2807,21 @@ if (typeof KambusNotify !== "undefined") {
                     return;
                 }
 
+                // The arrival card shows the delay itself; this is the heads-up.
+                if (data.type === "delay_alert") {
+                    if (typeof KambusNotify !== "undefined") {
+                        KambusNotify.notify({
+                            type: "warning",
+                            title: data.title || "Your bus is delayed",
+                            message: data.message,
+                            duration: 7000
+                        });
+                    }
+                    scheduleWsBusRefresh();
+                    window.KambusNotificationCenter?.refresh();
+                    return;
+                }
+
                 // 3. TRIP STARTED / ENDED
                 if (data.type === "trip_started" || data.type === "trip_ended") {
                     if (typeof KambusNotify !== "undefined") {
@@ -3250,11 +3326,11 @@ function renderDriverPollsList() {
     if (!pendingDriverComplaintPolls || pendingDriverComplaintPolls.length === 0) {
         container.innerHTML = `
             <div style="padding: 40px 20px; text-align: center;">
-                <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #f0fdf4; border: 1.5px solid #bbf7d0; display: flex; align-items: center; justify-content: center; color: #16a34a;">
+                <div style="width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: #E4F2EB; border: 1.5px solid #BBDDCB; display: flex; align-items: center; justify-content: center; color: #256B4C;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 24px; height: 24px;"><polyline points="20 6 9 17 4 12"/></svg>
                 </div>
-                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">All Caught Up!</p>
-                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #64748b; line-height: 1.4;">No pending corroboration polls at this time.</p>
+                <p style="margin: 0; font-size: 15px; font-weight: 800; color: #173541;">Nothing to review</p>
+                <p style="margin: 6px 0 0; font-size: 12px; font-weight: 500; color: #52707A; line-height: 1.4;">Reports from other students will appear here.</p>
             </div>
         `;
         return;
@@ -3295,45 +3371,45 @@ function renderDriverPollsList() {
         const safeTime = escapeHtml(formattedTime);
 
         const timeRowHtml = formattedTime ? `
-            <div style="padding: 6px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
-                <span style="font-size: 12px; font-weight: 800; color: #0f172a;">${safeTime}</span>
+            <div style="padding: 6px 10px; border-radius: 8px; background: #FAFAF8; border: 1px solid #E3E8E8; display: flex; align-items: center; gap: 6px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#52707A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 12px; height: 12px; flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span style="font-size: 12px; font-weight: 700; color: #52707A; text-transform: uppercase; letter-spacing: .03em;">Incident Time:</span>
+                <span style="font-size: 12px; font-weight: 800; color: #173541;">${safeTime}</span>
             </div>
         ` : '';
 
         // With no description the server sends the reason code as complaint_text.
         const descriptionRepeatsReason = rawDescription && String(rawDescription).trim() === String(rawReason).trim();
         const descHtml = (rawDescription && rawDescription.trim() && !descriptionRepeatsReason && rawDescription.trim() !== displayText && rawDescription.trim().toLowerCase() !== "none")
-            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #92400e; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
+            ? `<p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: #8A5F0A; line-height: 1.35;">${escapeHtml(rawDescription.trim())}</p>`
             : '';
 
         return `
-            <div id="driverPollCard_${complaintId}_${notificationId}" style="background: #ffffff; border-radius: 14px; border: 1.5px solid #e2e8f0; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: all .2s ease;">
+            <div id="driverPollCard_${complaintId}_${notificationId}" style="background: #ffffff; border-radius: 14px; border: 1.5px solid #E3E8E8; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: all .2s ease;">
                 ${timeRowHtml}
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Driver</p>
-                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #FAFAF8; border: 1px solid #E3E8E8;">
+                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #52707A; text-transform: uppercase;">Driver</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #173541; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeDriverName}</p>
                     </div>
-                    <div style="padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Bus</p>
-                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
+                    <div style="padding: 8px 10px; border-radius: 8px; background: #FAFAF8; border: 1px solid #E3E8E8;">
+                        <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #52707A; text-transform: uppercase;">Bus</p>
+                        <p style="margin: 0; font-size: 12px; font-weight: 800; color: #173541; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeBusNumber}</p>
                     </div>
                 </div>
 
-                <div style="border-radius: 10px; border: 1.5px solid #fde68a; background: #fffbeb; padding: 8px 12px;">
-                    <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #92400e; text-transform: uppercase;">Reported Issue</p>
-                    <p style="margin: 0; font-size: 12px; font-weight: 800; color: #78350f;">${safeDisplayText}</p>
+                <div style="border-radius: 10px; border: 1.5px solid #EBD9AE; background: #FBF1DC; padding: 8px 12px;">
+                    <p style="margin: 0 0 2px; font-size: 12px; font-weight: 700; color: #8A5F0A; text-transform: uppercase;">Reported Issue</p>
+                    <p style="margin: 0; font-size: 12px; font-weight: 800; color: #8A5F0A;">${safeDisplayText}</p>
                     ${descHtml}
                 </div>
 
-                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #0f172a; text-align: center;">Have you faced the same problem?</p>
+                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #173541; text-align: center;">Have you faced the same problem?</p>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                     <button type="button"
-                        style="padding: 10px 0; border: none; border-radius: 10px; background: #be123c; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(190,18,60,0.25); transition: opacity .15s ease;"
+                        style="padding: 10px 0; border: none; border-radius: 10px; background: #B02A34; color: #ffffff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 8px rgba(190,18,60,0.25); transition: opacity .15s ease;"
                         onclick="answerDriverPollFromList(${complaintId}, ${notificationId}, 'yes', this)">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;"><polyline points="20 6 9 17 4 12"/></svg>
                         Yes
@@ -3657,16 +3733,16 @@ window.setComplaintTargetType = async function(type) {
         if (driverBtn) {
             driverBtn.classList.add("active");
             driverBtn.setAttribute("aria-selected", "true");
-            driverBtn.style.background = "#DC2626";
+            driverBtn.style.background = "#173541";
             driverBtn.style.color = "#ffffff";
             driverBtn.style.fontWeight = "700";
-            driverBtn.style.boxShadow = "0 2px 6px rgba(220, 38, 38, 0.25)";
+            driverBtn.style.boxShadow = "none";
         }
         if (studentBtn) {
             studentBtn.classList.remove("active");
             studentBtn.setAttribute("aria-selected", "false");
             studentBtn.style.background = "transparent";
-            studentBtn.style.color = "#6B7280";
+            studentBtn.style.color = "#52707A";
             studentBtn.style.fontWeight = "600";
             studentBtn.style.boxShadow = "none";
         }
@@ -3677,16 +3753,16 @@ window.setComplaintTargetType = async function(type) {
         if (studentBtn) {
             studentBtn.classList.add("active");
             studentBtn.setAttribute("aria-selected", "true");
-            studentBtn.style.background = "#DC2626";
+            studentBtn.style.background = "#173541";
             studentBtn.style.color = "#ffffff";
             studentBtn.style.fontWeight = "700";
-            studentBtn.style.boxShadow = "0 2px 6px rgba(220, 38, 38, 0.25)";
+            studentBtn.style.boxShadow = "none";
         }
         if (driverBtn) {
             driverBtn.classList.remove("active");
             driverBtn.setAttribute("aria-selected", "false");
             driverBtn.style.background = "transparent";
-            driverBtn.style.color = "#6B7280";
+            driverBtn.style.color = "#52707A";
             driverBtn.style.fontWeight = "600";
             driverBtn.style.boxShadow = "none";
         }
@@ -4073,7 +4149,7 @@ function updateMissedBusButtonUI() {
                 change.type = "button";
                 change.id = "btnAltBusChange";
                 change.textContent = "Change stop or bus";
-                change.style.cssText = "border:none;background:none;padding:0;color:#166534;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
+                change.style.cssText = "border:none;background:none;padding:0;color:#256B4C;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;";
                 change.addEventListener("click", openAltBusChangeModal);
                 subtitle.appendChild(change);
             }
@@ -4085,7 +4161,7 @@ function updateMissedBusButtonUI() {
     button.classList.remove("hidden");
     button.disabled = false;
     button.className = "action-btn";
-    button.innerHTML = `<svg class="w-4 h-4 shrink-0 text-rose-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
+    button.innerHTML = `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16M4 3h16v15H4z"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="truncate">Missed Bus</span>`;
     if (subtitle) subtitle.classList.add("hidden");
 }
 
@@ -4293,7 +4369,7 @@ function renderAltBusChangeOptions(box, data) {
     }
     for (const option of options) {
         const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #e2e8f0;";
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #E3E8E8;";
         const text = document.createElement("span");
         text.style.cssText = "font-size:12px;";
         text.textContent = option.eligible
@@ -4654,7 +4730,7 @@ async function loadAdminMessageHistory() {
                 <div class="space-y-1.5 text-xs">
                     <!-- Student message bubble -->
                     <div class="flex flex-col items-end">
-                        <div class="bg-[#17333f] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
+                        <div class="bg-[#173541] text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] shadow-sm space-y-1">
                             <div class="flex items-center justify-between gap-2 text-xs text-teal-300">
                                 <span class="font-bold uppercase tracking-wider">${isBus ? 'Bus Query' : 'General'}</span>
                                 <span>${escapeHtml(timeStr)}</span>
@@ -4952,9 +5028,14 @@ window.openStudentProfileModal = async function() {
         if (nameInput) nameInput.value = profile.name || "";
         if (phoneInput) phoneInput.value = profile.phone || "";
         if (emailInput) emailInput.value = profile.email || "";
-        if (genderSelect) genderSelect.value = profile.gender || "";
+        if (genderSelect) {
+            genderSelect.value = profile.gender || "";
+            genderSelect.disabled = Boolean(profile.gender);
+        }
+        document.getElementById("profileGenderNote")?.classList.toggle("hidden", !profile.gender);
         if (deptInput) deptInput.value = profile.department || "";
         if (passInput) passInput.value = "";
+        window.updateCurrentPasswordField();
 
         if (rollBadge) rollBadge.textContent = profile.roll_number || "--";
         if (busDisplay) busDisplay.textContent = formatProfileBusDisplay(profile);
@@ -4976,6 +5057,55 @@ window.openStudentProfileModal = async function() {
     }
 };
 
+/** The current password is asked for only when the password or email changes. */
+window.updateCurrentPasswordField = function() {
+    const email = (document.getElementById("profileEmail")?.value || "").trim().toLowerCase();
+    const saved = (cachedStudentProfile?.email || "").trim().toLowerCase();
+    const needed = Boolean(document.getElementById("profilePassword")?.value) || (Boolean(cachedStudentProfile) && email !== saved);
+    const input = document.getElementById("profileCurrentPassword");
+    document.getElementById("profileCurrentPasswordRow")?.classList.toggle("hidden", !needed);
+    if (input) {
+        input.required = needed;
+        if (!needed) input.value = "";
+    }
+    return needed;
+};
+
+function showProfileMessage(ok, text) {
+    const alertEl = document.getElementById("profileAlert");
+    if (!alertEl) return;
+    alertEl.className = ok
+        ? "p-3 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 block border border-emerald-200"
+        : "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
+    alertEl.textContent = text;
+    alertEl.scrollIntoView?.({ block: "nearest" });
+}
+
+window.sendProfileResetLink = async function() {
+    const profile = cachedStudentProfile;
+    if (!profile) return;
+    if (!profile.email) {
+        showProfileMessage(false, "Your account has no email address yet. Please contact the transport office.");
+        return;
+    }
+    const btn = document.getElementById("btnProfileResetLink");
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`${API_BASE}/auth/student/forgot-password`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ identifier: profile.roll_number, campus_id: profile.campus_id })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please try again in a few moments.");
+        showProfileMessage(true, `We sent a reset link to ${profile.email}.`);
+    } catch (err) {
+        showProfileMessage(false, err.message || "Please try again in a few moments.");
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
 window.closeStudentProfileModal = function() {
     const modal = document.getElementById("studentProfileModal");
     if (modal) modal.classList.add("hidden");
@@ -4992,15 +5122,27 @@ window.submitStudentProfile = async function(event) {
     const name = document.getElementById("profileName")?.value.trim();
     const phone = document.getElementById("profilePhone")?.value.trim();
     const email = document.getElementById("profileEmail")?.value.trim();
-    const gender = document.getElementById("profileGender")?.value;
+    const genderSelect = document.getElementById("profileGender");
+    const gender = genderSelect?.disabled ? null : genderSelect?.value;
     const department = document.getElementById("profileDepartment")?.value.trim();
     const password = document.getElementById("profilePassword")?.value;
+    const currentPassword = document.getElementById("profileCurrentPassword")?.value;
 
     if (!name || !phone) {
         if (alertEl) {
             alertEl.className = "p-3 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 block border border-rose-200";
             alertEl.textContent = "Name and Phone Number are required.";
         }
+        return;
+    }
+
+    if (password && password.length < 6) {
+        showProfileMessage(false, "The new password needs at least 6 characters.");
+        return;
+    }
+    if (window.updateCurrentPasswordField() && !currentPassword) {
+        showProfileMessage(false, "Enter your current password to change your password or email.");
+        document.getElementById("profileCurrentPassword")?.focus();
         return;
     }
 
@@ -5013,13 +5155,12 @@ window.submitStudentProfile = async function(event) {
         const payload = {
             name,
             phone,
-            email: email || null,
+            email: email ?? null,
             gender: gender || null,
             department: department || null
         };
-        if (password && password.length >= 6) {
-            payload.password = password;
-        }
+        if (password) payload.password = password;
+        if (currentPassword) payload.current_password = currentPassword;
 
         const res = await fetch(`${API_BASE}/student/profile`, {
             method: "PUT",
@@ -5032,7 +5173,13 @@ window.submitStudentProfile = async function(event) {
 
         const data = await res.json();
         if (!res.ok) {
-            throw new Error(data.detail || "Failed to update profile.");
+            throw new Error(typeof data.detail === "string" ? data.detail : data.message || "Failed to update profile.");
+        }
+
+        if (data.sign_in_again) {
+            showProfileMessage(true, "Password changed. Please sign in with your new password.");
+            setTimeout(() => executeStudentLogout({ skipBackend: true, reason: "password_changed" }), 1600);
+            return;
         }
 
         if (alertEl) {
@@ -5219,7 +5366,7 @@ window.loadPermanentStopStatus = async function() {
                 stopDisplay = parts.join(" | ");
             }
             if (data.selected_latitude && data.selected_longitude) {
-                stopDisplay += ` <span class="text-xs text-slate-500 font-mono">(📍 ${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
+                stopDisplay += ` <span class="text-xs text-slate-500 ">(${Number(data.selected_latitude).toFixed(4)}, ${Number(data.selected_longitude).toFixed(4)})</span>`;
             }
 
             if (data.status === "pending_admin_approval" || data.is_pending) {
@@ -5585,8 +5732,7 @@ async function drawPermRoutePolyline(stops) {
         .sort((a, b) => Number(a.stop_order || 0) - Number(b.stop_order || 0));
     if (validStops.length < 2) return;
 
-    const COLLEGE = window.COLLEGE_LOCATION || { latitude: 18.054145, longitude: 79.535587 };
-    let waypoints = [...validStops, COLLEGE];
+    let waypoints = [...validStops, ...collegePoints()];
     if (permStopDirection === "evening") {
         waypoints.reverse();
     }
@@ -5652,7 +5798,7 @@ window.initPermStopPickerMap = function() {
         return;
     }
 
-    const COLLEGE = window.COLLEGE_LOCATION || { latitude: 18.054145, longitude: 79.535587 };
+    const COLLEGE = COLLEGE_LOCATION;
     permStopPickerMap = L.map("permStopPickerMap", {
         zoomControl: true,
         attributionControl: false

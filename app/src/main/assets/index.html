@@ -4,34 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>KAMBUS Rider</title>
-    <meta name="theme-color" content="#14283A">
+    <meta name="theme-color" content="#173541">
     <meta name="description" content="KAMBUS Rider - Safe Rides, Smarter Campus. Live bus tracking and transport schedules.">
     <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
     <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="kambus.css">
     <link rel="stylesheet" href="kambus-utilities.css">
     <script src="kambus-auth.js"></script>
     <script src="kambus-ui.js"></script>
     <style>
         :root {
-            --navy: #17333f;
-            --navy-deep: #0f232c;
-            --teal: #3fa796;
-            --teal-dark: #2d7a6d;
-            --banner-navy-top: #14283A;
-            --banner-navy-bot: #1F3345;
-            --form-bg: #FAF9F5;
-            --role-bg: #ECEAE2;
-            --input-border: #DAD7CE;
-            --prefix-bg: #F1EFE8;
-            --label-color: #3E4C58;
-            --btn-navy: #17333f;
-            --help-muted: #4A5763;
+            --navy: #173541;
+            --navy-deep: #0F2530;
+            --teal: #85ADBB;
+            --teal-dark: #4A6F79;
+            --banner-navy-top: #173541;
+            --banner-navy-bot: #173541;
+            --form-bg: #FAFAF8;
+            --role-bg: #EEF2F2;
+            --input-border: #E3E8E8;
+            --prefix-bg: #EEF2F2;
+            --label-color: #173541;
+            --btn-navy: #173541;
+            --help-muted: #52707A;
         }
 
         * {
@@ -42,10 +39,10 @@
         html, body {
             margin: 0;
             padding: 0;
-            background-color: #14283A;
+            background-color: #173541;
             min-height: 100vh;
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color: #1F3345;
+            font-family: 'IBM Plex Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #173541;
             -webkit-text-size-adjust: 100%;
             overflow-x: hidden;
         }
@@ -123,7 +120,7 @@
         .highlight-icon {
             width: 20px;
             height: 20px;
-            color: #7FD6C8;
+            color: #85ADBB;
             stroke: currentColor;
             display: block;
             flex-shrink: 0;
@@ -134,7 +131,7 @@
             font-size: 15px;
             line-height: 1.35;
             font-weight: 500;
-            color: #E3EAF0;
+            color: #E3E8E8;
             margin: 0;
             display: -webkit-box;
             -webkit-line-clamp: 2;
@@ -247,9 +244,8 @@
         }
 
         .banner-headline {
-            font-family: 'Newsreader', Georgia, Cambria, "Times New Roman", Times, serif;
             font-weight: 600;
-            font-size: 31px;
+            font-size: 28px;
             line-height: 1.1;
             color: #ffffff;
             margin: 0 0 10px 0;
@@ -259,19 +255,18 @@
         .banner-subline {
             font-size: 15px;
             line-height: 1.45;
-            color: #D5DEE7;
+            color: #CBD6D9;
             margin: 0;
             font-weight: 400;
         }
 
-        /* Form Panel (starts at y=312px, overlaps banner, #FAF9F5, top corners 28px radius) */
+        /* Form Panel (starts at y=312px, overlaps banner, #FAFAF8, top corners 28px radius) */
         .form-panel {
             position: relative;
             z-index: 2;
             margin-top: 0;
             background-color: var(--form-bg);
-            border-top: 3px solid var(--teal, #3fa796);
-            border-image: linear-gradient(90deg, #3fa796, rgba(63, 167, 150, 0)) 1;
+            border-top: 0;
             padding: 28px 28px;
             padding-bottom: max(32px, calc(24px + env(safe-area-inset-bottom, 0px)));
             flex: 1;
@@ -297,7 +292,7 @@
             border: 0;
             border-radius: 9px;
             background: transparent;
-            color: #4A5763;
+            color: #52707A;
             font-size: 15px;
             font-weight: 500;
             cursor: pointer;
@@ -310,7 +305,7 @@
 
         .role-btn.is-active {
             background: #ffffff;
-            color: #1F3345;
+            color: #173541;
             font-weight: 600;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
         }
@@ -342,7 +337,7 @@
         }
 
         .input-row:focus-within {
-            border-color: #1F3345;
+            border-color: #173541;
             box-shadow: 0 0 0 3px rgba(31, 51, 69, 0.12);
         }
 
@@ -368,7 +363,7 @@
             height: 100%;
             min-height: 56px;
             font-size: 17px;
-            color: #1F3345;
+            color: #173541;
             background: #ffffff;
             border: 0;
             padding: 0 16px;
@@ -380,7 +375,7 @@
         }
 
         .text-input::placeholder {
-            color: #8C9BA5;
+            color: #7A929A;
             font-weight: 400;
         }
 
@@ -390,7 +385,7 @@
             width: 48px;
             background: transparent;
             border: 0;
-            color: #73808C;
+            color: #52707A;
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -401,12 +396,12 @@
         }
 
         .pw-toggle-btn:hover {
-            color: #1F3345;
+            color: #173541;
         }
 
         .field-hint {
             font-size: 14px;
-            color: #606F7B;
+            color: #52707A;
             margin: 6px 0 0 0;
             line-height: 1.35;
         }
@@ -434,7 +429,7 @@
             height: 20px;
             min-width: 20px;
             min-height: 20px;
-            accent-color: var(--navy, #17333f);
+            accent-color: var(--navy, #173541);
             cursor: pointer;
             margin: 0;
         }
@@ -448,7 +443,7 @@
         .forgot-link {
             font-size: 14px;
             font-weight: 600;
-            color: var(--teal-dark, #2d7a6d);
+            color: var(--teal-dark, #4A6F79);
             text-decoration: none;
             min-height: 44px;
             display: inline-flex;
@@ -458,7 +453,7 @@
         }
 
         .forgot-link:hover {
-            color: var(--teal, #3fa796);
+            color: var(--teal, #85ADBB);
             text-decoration: underline;
             opacity: 0.9;
         }
@@ -470,9 +465,9 @@
             gap: 10px;
             padding: 12px 14px;
             border-radius: 12px;
-            background: #FDE8E8;
-            border: 1px solid #F8B4B4;
-            color: #9B1C1C;
+            background: #FBE6E7;
+            border: 1px solid #F0C4C7;
+            color: #8E1F28;
             font-size: 14px;
             line-height: 1.4;
             margin-bottom: 16px;
@@ -487,7 +482,7 @@
             width: 100%;
             min-height: 56px;
             height: 56px;
-            background-color: var(--navy, #17333f);
+            background-color: var(--navy, #173541);
             color: #ffffff;
             font-size: 17px;
             font-weight: 700;
@@ -499,14 +494,14 @@
             align-items: center;
             justify-content: center;
             gap: 8px;
-            box-shadow: 0 10px 24px rgba(23, 51, 63, 0.28);
+            box-shadow: none;
             transition: transform 0.1s ease, background-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
             font-family: inherit;
             scroll-margin-bottom: 32px;
         }
 
         .submit-btn:hover:not(:disabled) {
-            background-color: var(--navy-deep, #0f232c);
+            background-color: var(--navy-deep, #0F2530);
         }
 
         .submit-btn:active:not(:disabled) {
@@ -522,7 +517,7 @@
         .signup-row {
             text-align: center;
             font-size: 14px;
-            color: #606F7B;
+            color: #52707A;
             margin: 18px 0 0 0;
             min-height: 44px;
             display: flex;
@@ -532,7 +527,7 @@
         }
 
         .register-link {
-            color: var(--teal-dark, #2d7a6d);
+            color: var(--teal-dark, #4A6F79);
             font-weight: 700;
             border: 0;
             background: transparent;
@@ -548,7 +543,7 @@
         }
 
         .register-link:hover {
-            color: var(--teal, #3fa796);
+            color: var(--teal, #85ADBB);
             opacity: 0.9;
         }
 
@@ -604,14 +599,14 @@
             align-items: center;
             justify-content: space-between;
             padding-bottom: 14px;
-            border-bottom: 1px solid #ECEAE2;
+            border-bottom: 1px solid #EEF2F2;
             margin-bottom: 14px;
         }
 
         .sheet-title {
             font-size: 18px;
             font-weight: 700;
-            color: #1F3345;
+            color: #173541;
             margin: 0;
             display: flex;
             align-items: center;
@@ -624,9 +619,9 @@
             min-width: 44px;
             min-height: 44px;
             border-radius: 50%;
-            border: 1px solid #DAD7CE;
-            background: #FAF9F5;
-            color: #4A5763;
+            border: 1px solid #E3E8E8;
+            background: #FAFAF8;
+            color: #52707A;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -635,8 +630,8 @@
         }
 
         .sheet-close-btn:hover {
-            background: #ECEAE2;
-            color: #1F3345;
+            background: #EEF2F2;
+            color: #173541;
         }
 
         .lang-sheet-row {
@@ -644,8 +639,8 @@
             min-height: 56px;
             padding: 12px 16px;
             border-radius: 12px;
-            border: 1.5px solid #DAD7CE;
-            background: #FAF9F5;
+            border: 1.5px solid #E3E8E8;
+            background: #FAFAF8;
             margin-bottom: 10px;
             display: flex;
             align-items: center;
@@ -656,14 +651,14 @@
         }
 
         .lang-sheet-row.is-active {
-            border-color: #1F3345;
+            border-color: #173541;
             background: rgba(31, 51, 69, 0.05);
         }
 
         .lang-row-name {
             font-size: 18px;
             font-weight: 600;
-            color: #1F3345;
+            color: #173541;
             line-height: 1.2;
         }
 
@@ -672,8 +667,8 @@
             padding: 2px 8px;
             border-radius: 6px;
             background: #ffffff;
-            border: 1px solid #DAD7CE;
-            color: #606F7B;
+            border: 1px solid #E3E8E8;
+            color: #52707A;
             font-weight: 500;
             margin-left: 8px;
         }
@@ -685,27 +680,29 @@
             flex-shrink: 0;
         }
             /* ===== KAMBUS flat login: keep this block LAST inside <style> ===== */
-        .login-banner { background: #14283A !important; background-image: none !important; border-radius: 0 !important; padding-bottom: 28px !important; }
+        .login-banner { background: #173541 !important; background-image: none !important; border-radius: 0 !important; padding-bottom: 28px !important; }
         .banner-highlights { display: none !important; }
         .banner-intro, .banner-bottom { margin-top: 20px; margin-bottom: 0; }
-        .form-panel { margin-top: 0 !important; border-radius: 0 !important; box-shadow: none !important; border-top: 3px solid #3fa796; border-image: linear-gradient(90deg, #3fa796, rgba(63, 167, 150, 0)) 1; padding-top: 24px; }
-        .role-btn.is-active { background: #17333f; color: #ffffff; box-shadow: none; }
-        .input-row:focus-within { border-color: #17333f; box-shadow: 0 0 0 3px rgba(63, 167, 150, 0.25); }
-        .submit-btn { background-color: #17333f; color: #ffffff; font-weight: 700; box-shadow: 0 10px 24px rgba(23, 51, 63, 0.28); }
-        .submit-btn:hover:not(:disabled) { background-color: #0f232c; }
+        .form-panel { margin-top: 0 !important; border-radius: 0 !important; box-shadow: none !important; border-top: 0; border-image: linear-gradient(90deg, #85ADBB, rgba(133, 173, 187, 0)) 1; padding-top: 24px; }
+        .role-btn.is-active { background: #173541; color: #ffffff; box-shadow: none; }
+        .input-row:focus-within { border-color: #173541; box-shadow: 0 0 0 3px rgba(133, 173, 187, 0.25); }
+        .submit-btn { background-color: #173541; color: #ffffff; font-weight: 700; box-shadow: none; }
+        .submit-btn:hover:not(:disabled) { background-color: #0F2530; }
         .field-hint { font-size: 13px; }
     </style>
+    <link rel="stylesheet" href="kambus-theme.css">
 </head>
 <body>
 
 <!-- Campus context preserved in DOM for existing JS logic -->
 <div id="campusBadge" style="display: none;" aria-hidden="true">
-    <span id="campusName">Signing in to KITS Warangal</span>
+    <span id="campusName">Signing in to your college</span>
 </div>
 
 <div class="login-viewport">
     <!-- Top Banner (Flexible height) -->
     <header class="login-banner" id="loginBanner">
+        <img class="login-scene" src="brand/login-scene.svg" alt="" aria-hidden="true">
         <!-- Top Row: Existing Logo in Tile + Wordmark on Left, Language Chip on Right -->
         <div class="banner-top-row">
             <div class="brand-cluster" aria-label="KAMBUS Rider">
@@ -723,7 +720,7 @@
         <!-- Headline & Dynamic Sub Line (Above the 3 features) -->
         <div class="banner-intro" id="bannerIntro">
             <h1 id="loginHeadline" class="banner-headline">Know where your bus is.</h1>
-            <p id="loginSubline" class="banner-subline">Live location, arrival alerts and route details for KITS Warangal.</p>
+            <p id="loginSubline" class="banner-subline">Live location, arrival alerts and route details for your college.</p>
         </div>
 
         <!-- Highlights List (3 features) -->
@@ -784,7 +781,7 @@
                            placeholder="e.g. B24CS073"
                            class="text-input">
                 </div>
-                <p id="identityHint" class="field-hint">Enter your institutional roll number</p>
+                <p id="identityHint" class="field-hint">The roll number on your ID card</p>
             </div>
 
             <!-- Password Field -->
@@ -843,21 +840,21 @@
 <div id="signupModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: rgba(20, 40, 58, 0.65); backdrop-filter: blur(2px);">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-xl max-h-[90vh] overflow-y-auto" style="border-radius: 20px;">
         <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold text-navy" style="font-size: 18px; color: #1F3345;">Student Registration</h3>
-            <button type="button" onclick="closeSignupModal()" aria-label="Close registration" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #73808C;">&times;</button>
+            <h3 class="text-lg font-bold text-navy" style="font-size: 18px; color: #173541;">Student Registration</h3>
+            <button type="button" onclick="closeSignupModal()" aria-label="Close registration" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #52707A;">&times;</button>
         </div>
         <form id="signupForm" onsubmit="handleSignup(event)" class="space-y-3.5 text-sm">
             <div>
-                <label for="regName" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Full Name</label>
-                <input type="text" id="regName" required placeholder="Your full name" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="regName" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Full Name</label>
+                <input type="text" id="regName" required placeholder="Your full name" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div style="margin-top: 12px;">
-                <label for="regRoll" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Roll Number</label>
-                <input type="text" id="regRoll" required placeholder="e.g. B24CS071" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm uppercase focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="regRoll" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Roll Number</label>
+                <input type="text" id="regRoll" required placeholder="e.g. B24CS071" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm uppercase focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div style="margin-top: 12px;">
-                <label for="regGender" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Gender</label>
-                <select id="regGender" required class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm bg-white focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="regGender" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Gender</label>
+                <select id="regGender" required class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm bg-white focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
                     <option value="">Select Gender</option>
                     <option value="male">Male</option>
                     <option value="female">Female</option>
@@ -865,22 +862,39 @@
                 </select>
             </div>
             <div style="margin-top: 12px;">
-                <label for="regEmail" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Email</label>
-                <input type="email" id="regEmail" required placeholder="student@kitsw.ac.in" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="regEmail" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Email</label>
+                <input type="email" id="regEmail" required placeholder="student@college.edu" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div style="margin-top: 12px;">
-                <label for="regPhone" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Phone Number</label>
-                <input type="tel" id="regPhone" required placeholder="10-digit phone" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="regPhone" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Phone Number</label>
+                <input type="tel" id="regPhone" required placeholder="10-digit phone" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div style="margin-top: 12px;">
-                <label for="regPassword" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Password</label>
-                <input type="password" id="regPassword" required minlength="6" placeholder="Min 6 characters" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="regPassword" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Password</label>
+                <input type="password" id="regPassword" required minlength="6" placeholder="Min 6 characters" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div id="signupMsg" class="hidden text-xs p-2.5 rounded-xl" style="font-size: 13px; padding: 10px; border-radius: 10px; margin-top: 12px;"></div>
             <div class="pt-3 flex gap-3" style="display: flex; gap: 12px; margin-top: 18px;">
-                <button type="button" onclick="closeSignupModal()" class="flex-1 min-h-[48px] bg-slate-100 hover:bg-slate-200 text-navy font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; background: #FAF9F5; color: #1F3345; font-weight: 600;">Cancel</button>
-                <button type="submit" id="btnRegSubmit" class="flex-1 min-h-[48px] bg-navy hover:bg-navy/90 text-white font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: #17333f; color: #ffffff; font-weight: 600;">Register</button>
+                <button type="button" onclick="closeSignupModal()" class="flex-1 min-h-[48px] bg-slate-100 hover:bg-slate-200 text-navy font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; background: #FAFAF8; color: #173541; font-weight: 600;">Cancel</button>
+                <button type="submit" id="btnRegSubmit" class="flex-1 min-h-[48px] bg-navy hover:bg-navy/90 text-white font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: #173541; color: #ffffff; font-weight: 600;">Register</button>
             </div>
+        </form>
+    </div>
+</div>
+
+<!-- Forgot Password Modal -->
+<div id="forgotModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: rgba(20, 40, 58, 0.65); backdrop-filter: blur(2px);" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-xl max-h-[90vh] overflow-y-auto" style="border-radius: 20px;">
+        <div class="flex items-center justify-between mb-2">
+            <h3 id="forgotTitle" class="text-lg font-bold text-navy" style="font-size: 18px; color: #173541;">Forgot your password?</h3>
+            <button type="button" onclick="closeForgotModal()" aria-label="Close" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #52707A;">&times;</button>
+        </div>
+        <p style="font-size: 14px; color: #173541; margin: 0 0 12px;">We will email a reset link to the address saved on your account.</p>
+        <form id="forgotForm" onsubmit="submitForgotPassword(event)" novalidate>
+            <label for="forgotId" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Roll number or email</label>
+            <input type="text" id="forgotId" required maxlength="120" autocomplete="username" autocapitalize="off" spellcheck="false" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+            <div id="forgotMsg" class="hidden" role="status" style="font-size: 13px; padding: 10px; border-radius: 10px; margin-top: 12px;"></div>
+            <button type="submit" id="btnForgotSubmit" class="w-full cursor-pointer" style="min-height: 48px; margin-top: 18px; border: 0; border-radius: 12px; background: #173541; color: #ffffff; font-size: 15px; font-weight: 600; width: 100%;">Email me a link</button>
         </form>
     </div>
 </div>
@@ -889,23 +903,23 @@
 <div id="verifyModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: rgba(20, 40, 58, 0.65); backdrop-filter: blur(2px);" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-xl max-h-[90vh] overflow-y-auto" style="border-radius: 20px;">
         <div class="flex items-center justify-between mb-2">
-            <h3 id="verifyTitle" class="text-lg font-bold text-navy" style="font-size: 18px; color: #1F3345;">Verify your email</h3>
-            <button type="button" onclick="closeVerifyModal()" aria-label="Close verification" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #73808C;">&times;</button>
+            <h3 id="verifyTitle" class="text-lg font-bold text-navy" style="font-size: 18px; color: #173541;">Verify your email</h3>
+            <button type="button" onclick="closeVerifyModal()" aria-label="Close verification" class="w-10 h-10 flex items-center justify-center text-ink-muted hover:text-navy text-2xl font-bold rounded-lg transition-colors cursor-pointer" style="border: 0; background: transparent; font-size: 26px; color: #52707A;">&times;</button>
         </div>
-        <p id="verifyIntro" style="font-size: 14px; color: #3E4C58; margin: 0 0 12px;">Enter the 6-digit code we emailed you. The code is valid for 10 minutes.</p>
+        <p id="verifyIntro" style="font-size: 14px; color: #173541; margin: 0 0 12px;">Enter the 6-digit code we emailed you. The code is valid for 10 minutes.</p>
         <form id="verifyForm" onsubmit="handleVerifyOtp(event)" class="space-y-3.5 text-sm">
             <div>
-                <label for="verifyEmail" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Email</label>
-                <input type="email" id="verifyEmail" required autocomplete="email" placeholder="The email you registered with" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="verifyEmail" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Email</label>
+                <input type="email" id="verifyEmail" required autocomplete="email" placeholder="The email you registered with" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div style="margin-top: 12px;">
-                <label for="verifyCode" class="block font-semibold text-xs text-navy mb-1.5" style="color: #3E4C58; font-size: 14px;">Verification code</label>
-                <input type="text" id="verifyCode" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
+                <label for="verifyCode" class="block font-semibold text-xs text-navy mb-1.5" style="color: #173541; font-size: 14px;">Verification code</label>
+                <input type="text" id="verifyCode" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" class="login-input w-full px-3.5 h-11 border border-line rounded-xl text-sm focus:outline-none" style="min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; font-size: 15px; width: 100%; padding: 0 14px;">
             </div>
             <div id="verifyMsg" class="hidden text-xs p-2.5 rounded-xl" role="status" style="font-size: 13px; padding: 10px; border-radius: 10px; margin-top: 12px;"></div>
             <div class="pt-3 flex gap-3" style="display: flex; gap: 12px; margin-top: 18px;">
-                <button type="button" id="btnResendOtp" onclick="handleResendOtp()" class="flex-1 min-h-[48px] bg-slate-100 hover:bg-slate-200 text-navy font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 1px solid #DAD7CE; border-radius: 12px; background: #FAF9F5; color: #1F3345; font-weight: 600;">Send new code</button>
-                <button type="submit" id="btnVerifySubmit" class="flex-1 min-h-[48px] bg-navy hover:bg-navy/90 text-white font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: #17333f; color: #ffffff; font-weight: 600;">Verify</button>
+                <button type="button" id="btnResendOtp" onclick="handleResendOtp()" class="flex-1 min-h-[48px] bg-slate-100 hover:bg-slate-200 text-navy font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 1px solid #E3E8E8; border-radius: 12px; background: #FAFAF8; color: #173541; font-weight: 600;">Send new code</button>
+                <button type="submit" id="btnVerifySubmit" class="flex-1 min-h-[48px] bg-navy hover:bg-navy/90 text-white font-semibold rounded-xl text-sm cursor-pointer" style="flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: #173541; color: #ffffff; font-weight: 600;">Verify</button>
             </div>
         </form>
     </div>
@@ -955,14 +969,14 @@
     const LOGIN_TRANSLATIONS = {
         en: {
             login_headline: "Know where your bus is.",
-            login_sub: "Live location, arrival alerts and route details for {campus}.",
+            login_sub: "Live location, arrival alerts and route details for your college.",
             role_student: "Student",
             role_parent: "Parent",
             label_roll: "Roll number",
             label_phone: "Phone number",
             placeholder_roll: "e.g. B24CS073",
             placeholder_phone: "10-digit registered phone",
-            hint_roll: "Enter your institutional roll number",
+            hint_roll: "The roll number on your ID card",
             hint_phone: "Enter your registered 10-digit mobile number",
             label_password: "Password",
             placeholder_password: "Enter password",
@@ -980,7 +994,7 @@
         },
         hi: {
             login_headline: "जानें आपकी बस कहाँ है।",
-            login_sub: "{campus} के लिए लाइव लोकेशन, आगमन अलर्ट और रूट विवरण।",
+            login_sub: "आपके कॉलेज के लिए लाइव लोकेशन, आगमन अलर्ट और रूट विवरण।",
             role_student: "छात्र",
             role_parent: "अभिभावक",
             label_roll: "रोल नंबर",
@@ -1005,7 +1019,7 @@
         },
         te: {
             login_headline: "మీ బస్సు ఎక్కడుందో తెలుసుకోండి.",
-            login_sub: "{campus} కోసం లైవ్ లొకేషన్, రాక హెచ్చరికలు మరియు రూట్ వివరాలు.",
+            login_sub: "మీ కాలేజీ కోసం లైవ్ లొకేషన్, రాక హెచ్చరికలు మరియు రూట్ వివరాలు.",
             role_student: "విద్యార్థి",
             role_parent: "తల్లిదండ్రులు",
             label_roll: "రోల్ నంబర్",
@@ -1063,7 +1077,7 @@
     }
 
     function getCampusName() {
-        return localStorage.getItem("kambus_campus_name") || "KITS Warangal";
+        return localStorage.getItem("kambus_campus_name") || "your college";
     }
 
     function initCampusBadge() {
@@ -1387,7 +1401,56 @@
     }
 
     function handleForgotPassword() {
-        notifyUser("info", "Password Reset", "Please contact your campus transport administrator to reset your password.");
+        if (currentRole === "parent") {
+            notifyUser("info", "Password Reset", "Please contact your transport office to reset your password.");
+            return;
+        }
+        document.getElementById("forgotId").value = document.getElementById("username").value.trim();
+        setForgotMessage("", "");
+        document.getElementById("forgotModal").classList.remove("hidden");
+        setTimeout(() => document.getElementById("forgotId").focus(), 50);
+    }
+
+    function closeForgotModal() {
+        document.getElementById("forgotModal")?.classList.add("hidden");
+    }
+
+    function setForgotMessage(kind, text) {
+        const msg = document.getElementById("forgotMsg");
+        msg.textContent = text;
+        msg.classList.toggle("hidden", !text);
+        msg.style.display = text ? "block" : "none";
+        msg.style.background = kind === "ok" ? "#e4f2eb" : "#FBE6E7";
+        msg.style.color = kind === "ok" ? "#256b4c" : "#8E1F28";
+    }
+
+    async function submitForgotPassword(event) {
+        event.preventDefault();
+        const identifier = document.getElementById("forgotId").value.trim();
+        if (!identifier) return setForgotMessage("error", "Enter your roll number or email.");
+        const btn = document.getElementById("btnForgotSubmit");
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+        try {
+            const res = await fetch(`${API_BASE}/auth/student/forgot-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ identifier })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setForgotMessage("error", res.status === 404
+                    ? "Please contact your transport office to reset your password."
+                    : readableDetail(data.detail) || "Please try again in a few moments.");
+                return;
+            }
+            setForgotMessage("ok", data.message);
+        } catch (_) {
+            setForgotMessage("error", "Please check your internet connection and try again.");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Email me a link";
+        }
     }
 
     async function handleLogin(e) {
@@ -1575,8 +1638,8 @@
         if (!gender) {
             msg.className = "text-xs p-2 rounded-lg bg-rose-50 text-rose-700 block";
             msg.style.display = "block";
-            msg.style.background = "#fff1f1";
-            msg.style.color = "#992f2f";
+            msg.style.background = "#FBE6E7";
+            msg.style.color = "#8E1F28";
             msg.textContent = "Please select your gender.";
             return;
         }
@@ -1615,8 +1678,8 @@
         } catch (err) {
             msg.className = "text-xs p-2 rounded-lg bg-rose-50 text-rose-700 block";
             msg.style.display = "block";
-            msg.style.background = "#fff1f1";
-            msg.style.color = "#992f2f";
+            msg.style.background = "#FBE6E7";
+            msg.style.color = "#8E1F28";
             msg.textContent = err.message;
         } finally {
             btn.disabled = false;
@@ -1661,8 +1724,8 @@
         }
         msg.classList.remove("hidden");
         msg.style.display = "block";
-        msg.style.background = kind === "ok" ? "#e4f2eb" : "#fff1f1";
-        msg.style.color = kind === "ok" ? "#256b4c" : "#992f2f";
+        msg.style.background = kind === "ok" ? "#e4f2eb" : "#FBE6E7";
+        msg.style.color = kind === "ok" ? "#256b4c" : "#8E1F28";
         msg.textContent = text;
     }
 

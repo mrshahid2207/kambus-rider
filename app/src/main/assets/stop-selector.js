@@ -337,24 +337,24 @@
 
             box.classList.remove("hidden");
             if (rc.loading) {
-                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;line-height:1.4;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;";
+                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;line-height:1.4;background:#EEF2F2;color:#52707A;border:1px solid #CBD6D9;";
                 statusEl.textContent = "Checking buses & gender eligibility...";
                 candEl.innerHTML = "";
                 return;
             }
 
             if (rc.blocked || !rc.candidates || rc.candidates.length === 0) {
-                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700;line-height:1.4;background:#fff1f2;color:#be123c;border:1px solid #fecdd3;";
+                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700;line-height:1.4;background:#FBE6E7;color:#B02A34;border:1px solid #F0C4C7;";
                 statusEl.textContent = rc.message || "No bus travels through this location";
                 candEl.innerHTML = "";
                 return;
             }
 
             if (rc.onRoute && rc.candidates.length <= 1) {
-                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;line-height:1.4;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;";
+                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;line-height:1.4;background:#E4F2EB;color:#256B4C;border:1px solid #BBDDCB;";
                 statusEl.textContent = rc.message || "Selected stop is on your regular bus route.";
             } else {
-                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700;line-height:1.4;background:#fffbeb;color:#92400e;border:1px solid #fde68a;";
+                statusEl.style.cssText = "padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700;line-height:1.4;background:#FBF1DC;color:#8A5F0A;border:1px solid #EBD9AE;";
                 statusEl.textContent = rc.message || "Select a bus from the list below:";
             }
 
@@ -366,18 +366,18 @@
                     ? "Left college tonight: for later dates only"
                     : (c.eta_minutes != null && Number.isFinite(Number(c.eta_minutes)) ? `ETA ~${c.eta_minutes} min` : "Route verified");
                 const occ = c.capacity == null ? "" : ` · Occupancy: ${c.occupancy ?? 0}/${c.capacity}`;
-                const ownTag = c.is_own_bus ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;">My Bus</span>` : "";
-                const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#e0f2fe;color:#0369a1;">Recommended</span>` : "";
+                const ownTag = c.is_own_bus ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#E4F2EB;color:#256B4C;">My Bus</span>` : "";
+                const recTag = (!c.is_own_bus && c.is_recommended) ? ` <span style="font-size:12px;font-weight:800;padding:2px 6px;border-radius:6px;background:#E8EFF1;color:#4A6F79;">Recommended</span>` : "";
                 const subline = c.route_name
                     ? `${escapeHtml(c.route_name)}${c.driver_name ? ` · ${escapeHtml(c.driver_name)}` : ""}`
                     : (c.driver_name ? escapeHtml(c.driver_name) : "Gender verified");
                 return `
-                    <label style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;border:1.5px solid ${checked ? "#0284c7" : "#cbd5e1"};background:${checked ? "#f0f9ff" : "#ffffff"};cursor:pointer;font-size:12px;">
-                        <input type="checkbox" name="${checkName}" value="${bid}" ${checked} style="margin-top:2px;width:16px;height:16px;accent-color:#0284c7;cursor:pointer;">
+                    <label style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;border:1.5px solid ${checked ? "#4A6F79" : "#CBD6D9"};background:${checked ? "#E8EFF1" : "#ffffff"};cursor:pointer;font-size:12px;">
+                        <input type="checkbox" name="${checkName}" value="${bid}" ${checked} style="margin-top:2px;width:16px;height:16px;accent-color:#4A6F79;cursor:pointer;">
                         <div style="min-width:0;flex:1;">
-                            <div style="font-weight:800;color:#0f172a;">Bus ${escapeHtml(c.bus_number)}${ownTag}${recTag}</div>
-                            <div style="color:#475569;margin-top:2px;">${subline}</div>
-                            <div style="color:#64748b;font-size:12px;margin-top:2px;">${escapeHtml(eta)}${escapeHtml(occ)}</div>
+                            <div style="font-weight:800;color:#173541;">Bus ${escapeHtml(c.bus_number)}${ownTag}${recTag}</div>
+                            <div style="color:#52707A;margin-top:2px;">${subline}</div>
+                            <div style="color:#52707A;font-size:12px;margin-top:2px;">${escapeHtml(eta)}${escapeHtml(occ)}</div>
                         </div>
                     </label>
                 `;
@@ -690,15 +690,15 @@
             const dateLabel = (ac.start_date && ac.end_date) ? escapeHtml(`${ac.start_date} to ${ac.end_date}`) : "";
             const statusText = ac.status === "active" ? "Active" : "Scheduled";
             const moreCount = Number(ac.other_upcoming_changes) || 0;
-            const moreLabel = moreCount > 0 ? `<div style="font-size:11px;color:#0369a1;margin-top:2px;">+${moreCount} more scheduled after this</div>` : "";
+            const moreLabel = moreCount > 0 ? `<div style="font-size:11px;color:#4A6F79;margin-top:2px;">+${moreCount} more scheduled after this</div>` : "";
             banner.className = "p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center justify-between gap-2";
             banner.innerHTML = `
                 <div style="min-width:0;flex:1;">
-                    <div style="font-weight:800;color:#0369a1;">Current Temp Stop (${statusText})</div>
-                    <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${dateLabel ? ` • ${dateLabel}` : ""}</div>
+                    <div style="font-weight:800;color:#4A6F79;">Current Temp Stop (${statusText})</div>
+                    <div style="font-weight:600;color:#173541;margin-top:2px;">${stopLabel}${dateLabel ? ` • ${dateLabel}` : ""}</div>
                     ${moreLabel}
                 </div>
-                <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:12px;cursor:pointer;">
+                <button type="button" onclick="window.StopSelector && window.StopSelector.cancelActiveTempChange()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #F0C4C7;background:#FBE6E7;color:#B02A34;font-weight:700;font-size:12px;cursor:pointer;">
                     Cancel
                 </button>
             `;
@@ -724,27 +724,27 @@
             const date = escapeHtml(req.effective_date || "");
             let title, note, tone;
             if (status === "pending_admin_approval") {
-                tone = ["#fffbeb", "#fde68a", "#92400e"];
+                tone = ["#FBF1DC", "#EBD9AE", "#8A5F0A"];
                 title = "Permanent change waiting for admin approval";
                 note = `Starts ${date} if approved. Your current stop stays until then.`;
             } else if (status === "approved_scheduled") {
-                tone = ["#f0f9ff", "#bae6fd", "#0369a1"];
+                tone = ["#E8EFF1", "#C5D6DB", "#4A6F79"];
                 title = "Permanent change approved";
                 note = `Starts on ${date}. Your current stop stays until then.`;
             } else {
-                tone = ["#fff1f2", "#fecdd3", "#be123c"];
+                tone = ["#FBE6E7", "#F0C4C7", "#B02A34"];
                 title = status === "rejected" ? "Last permanent request was rejected" : "Last permanent change was not applied";
                 note = req.admin_notes ? `Reason: ${escapeHtml(req.admin_notes)}` : "You can submit a new request below.";
             }
             const cancelBtn = req.can_cancel
-                ? `<button type="button" onclick="window.StopSelector && window.StopSelector.cancelPermanentRequest()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-weight:700;font-size:11px;cursor:pointer;">Cancel request</button>`
+                ? `<button type="button" onclick="window.StopSelector && window.StopSelector.cancelPermanentRequest()" style="flex-shrink:0;padding:6px 10px;border-radius:8px;border:1px solid #F0C4C7;background:#FBE6E7;color:#B02A34;font-weight:700;font-size:11px;cursor:pointer;">Cancel request</button>`
                 : "";
             banner.className = "";
             banner.style.cssText = `padding:12px;border-radius:12px;background:${tone[0]};border:1px solid ${tone[1]};font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;`;
             banner.innerHTML = `
                 <div style="min-width:0;flex:1;">
                     <div style="font-weight:800;color:${tone[2]};">${title}</div>
-                    <div style="font-weight:600;color:#0f172a;margin-top:2px;">${stopLabel}${busLabel}</div>
+                    <div style="font-weight:600;color:#173541;margin-top:2px;">${stopLabel}${busLabel}</div>
                     <div style="font-size:11px;color:${tone[2]};margin-top:2px;">${note}</div>
                 </div>
                 ${cancelBtn}
@@ -919,7 +919,7 @@
                 submitBtn.textContent = isTemp ? "Confirm Temporary Stop" : "Submit Permanent Request";
                 if (validationMsg && info) {
                     validationMsg.textContent = info;
-                    if (validationMsg.style) validationMsg.style.color = "#b45309";
+                    if (validationMsg.style) validationMsg.style.color = "#8A5F0A";
                     validationMsg.classList.remove("hidden");
                 } else if (validationMsg) {
                     validationMsg.classList.add("hidden");
@@ -931,7 +931,7 @@
                 if (validationMsg) {
                     validationMsg.textContent = check.reason || "Complete required fields";
                     // A field not filled in yet is a hint, not an error.
-                    if (validationMsg.style) validationMsg.style.color = check.hint ? "#64748b" : "#dc2626";
+                    if (validationMsg.style) validationMsg.style.color = check.hint ? "#52707A" : "#B02A34";
                     validationMsg.classList.remove("hidden");
                 }
             }
@@ -1422,7 +1422,7 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 const currentVal = el.value;
-                const opts = ['<option value="">-- Choose Registered Stop --</option>']
+                const opts = ['<option value="">Choose a stop</option>']
                     .concat(groupedStops.map(g => `<option value="${g.primaryStopId}">${g.displayLabel}</option>`));
                 el.innerHTML = opts.join("");
                 if (currentVal) el.value = currentVal;
@@ -1639,7 +1639,7 @@
             el.innerHTML = `
                 <div>${escapeHtml(message)}</div>
                 <button type="button" onclick="window.StopSelector && window.StopSelector.openMissedBus()"
-                    style="margin-top:8px;padding:7px 12px;border-radius:8px;border:none;background:#be123c;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
+                    style="margin-top:8px;padding:7px 12px;border-radius:8px;border:none;background:#B02A34;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
                     I missed my bus
                 </button>`;
             el.classList.remove("hidden");
