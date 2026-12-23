@@ -813,8 +813,42 @@
         }
     }
 
-    async function loadTemporaryStopChange(targetStudentId = null) {
-        if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+    // The last temporary stop the server told us about, for this student's own
+    // dashboard, so that it is on screen the moment the app opens.
+    const SAVED_KEY = "kambus_temporary_stop";
+
+    function saveTemporaryStop(change) {
+        try {
+            if (change) localStorage.setItem(SAVED_KEY, JSON.stringify({ user: localStorage.getItem("kambus_user_id"), change }));
+            else localStorage.removeItem(SAVED_KEY);
+        } catch (_) {}
+    }
+
+    function showSavedTemporaryStop() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "null");
+            const now = new Date();
+            const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+            if (!saved?.change || saved.user !== localStorage.getItem("kambus_user_id") || saved.change.end_date < today) return;
+            temporaryStopChange = window.temporaryStopChange = saved.change;
+            renderTemporaryStopStatus();
+        } catch (_) {}
+    }
+
+    // Straight after saving: on screen at once, while the dashboard loads again.
+    function showNewTemporaryStop(change) {
+        if (!change || change.request_type === "permanent") return;
+        temporaryStopChange = window.temporaryStopChange = change;
+        renderTemporaryStopStatus();
+        if (currentTemporaryContext?.studentId) return;
+        saveTemporaryStop(change);
+        const everyTrip = change.morning_temporary_stop_id && change.morning_temporary_stop_id === change.evening_temporary_stop_id;
+        if (change.active && everyTrip && !change.skips_today_trip) window.showStopNow?.(change);
+    }
+
+    // `ready`: this part of an answer the dashboard already has.
+    async function loadTemporaryStopChange(targetStudentId = null, ready = null) {
+        if (!ready && typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
             temporaryStopChange = null;
             renderTemporaryStopStatus();
             return null;
@@ -824,28 +858,30 @@
         const effectiveStudentId = targetStudentId || currentTemporaryContext?.studentId || null;
         try {
             const studentQuery = effectiveStudentId ? `?student_id=${effectiveStudentId}` : "";
-            const response = await fetch(`${getApiBase()}/student/temporary-stop-change${studentQuery}`, {
+            const response = ready || await fetch(`${getApiBase()}/student/temporary-stop-change${studentQuery}`, {
                 method: "GET",
                 headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
             });
             const data = await response.json().catch(() => ({}));
 
+            // A server hiccup does not mean the change is gone: keep showing it.
+            if (!response.ok && response.status >= 500) return temporaryStopChange;
             if (!response.ok) {
-                temporaryStopChange = null;
+                temporaryStopChange = window.temporaryStopChange = null;
+                if (!effectiveStudentId) saveTemporaryStop(null);
                 renderTemporaryStopStatus();
                 return null;
             }
 
             temporaryStopChange = data.active || data.scheduled || data.pending_approval ? data : null;
             window.temporaryStopChange = temporaryStopChange;
+            if (!effectiveStudentId) saveTemporaryStop(temporaryStopChange);
             renderTemporaryStopStatus();
             return temporaryStopChange;
         } catch (error) {
+            // No signal: keep showing what we know.
             console.warn("[WARN] Failed to load temporary stop change:", error);
-            temporaryStopChange = null;
-            window.temporaryStopChange = null;
-            renderTemporaryStopStatus();
-            return null;
+            return temporaryStopChange;
         }
     }
 
@@ -1169,9 +1205,8 @@
             if (ctx?.onSuccess) {
                 await ctx.onSuccess();
             } else {
-                if (typeof window.loadMyStop === "function") await window.loadMyStop(true);
-                if (typeof window.loadTemporaryStopChange === "function") await window.loadTemporaryStopChange();
-                if (typeof window.loadStudentBus === "function") await window.loadStudentBus();
+                // One request brings the bus, the stop and the route together.
+                if (typeof window.loadStudentBus === "function") await window.loadStudentBus(true);
             }
         } catch (error) {
             console.error("[ERROR] Temporary stop change failed:", error);
@@ -1234,6 +1269,7 @@
             temporaryStopChange = null;
             temporaryRouteSelection = null;
             window.temporaryStopChange = null;
+            if (!currentTemporaryContext?.studentId) saveTemporaryStop(null);
             renderTemporaryStopStatus();
 
             const ctx = currentTemporaryContext;
@@ -1243,7 +1279,7 @@
                 await ctx.onSuccess();
             } else {
                 if (typeof window.clearStudentAssignmentTracking === "function") window.clearStudentAssignmentTracking();
-                if (typeof window.loadStudentBus === "function") await window.loadStudentBus();
+                if (typeof window.loadStudentBus === "function") await window.loadStudentBus(true);
             }
 
             if (revertedStopCheck && !revertedStopCheck.on_route &&
@@ -1376,6 +1412,8 @@
     window.openTemporaryStopModal = openTemporaryStopModal;
     window.closeTemporaryStopModal = closeTemporaryStopModal;
     window.loadTemporaryStopChange = loadTemporaryStopChange;
+    window.showSavedTemporaryStop = showSavedTemporaryStop;
+    window.showNewTemporaryStop = showNewTemporaryStop;
     window.submitTemporaryStopChange = submitTemporaryStopChange;
     window.cancelTemporaryStopChange = cancelTemporaryStopChange;
     window.checkTemporaryStopRoute = checkTemporaryStopRoute;

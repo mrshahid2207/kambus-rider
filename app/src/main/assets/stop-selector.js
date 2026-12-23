@@ -1479,17 +1479,14 @@
                     scheduled: data.status === "scheduled",
                     pending_approval: data.status === "pending_admin_approval"
                 };
-                if (typeof window.renderTemporaryStopStatus === "function") {
-                    window.renderTemporaryStopStatus();
-                }
+                window.showNewTemporaryStop?.(window.temporaryStopChange);
             }
             if (state.context && typeof state.context.onSuccess === "function") {
                 await state.context.onSuccess();
                 return;
             }
-            try { localStorage.removeItem("kambus_student_dashboard"); } catch (_) {}
-            // A forced load also fetches the stop and the route again.
-            await Promise.all([window.loadStudentBus?.(true), window.loadTemporaryStopChange?.()]);
+            // A forced load also brings the stop, the route and the temporary stop.
+            await window.loadStudentBus?.(true);
         }
 
         async function cancelActiveTempChange() {

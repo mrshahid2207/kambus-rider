@@ -46,19 +46,29 @@ test('live location fetch does not call temporary-stop.js internals', () => {
         'temporary-stop.js exports it; student.js calls it only through the guarded window reference');
 });
 
-function busLoader() {
-    const calls = { myBus: 0, myStop: 0, routeStops: 0, allotment: 0, setView: 0, location: 0 };
+const DETAILS = {
+    stop: { ok: true, data: { stop_id: 1 } },
+    route_stops: { ok: true, data: { stops: [] } },
+    allotment: { ok: true, data: { active: false } },
+    temporary_stop_change: { ok: true, data: { active: true, temporary_stop_name: 'North Gate' } },
+};
+
+function busLoader({ serverHasDetails = true, early = null } = {}) {
+    let slow = null;
+    const calls = { urls: [], parts: [], myBus: 0, myStop: 0, routeStops: 0, allotment: 0, setView: 0, location: 0 };
     let now = 1_000_000;
     let myBus = { bus_id: 12, bus_number: '12', active_trip: true, assignment_type: 'normal' };
     const sandbox = {
-        window: {},
+        window: { __earlyBus: early, loadTemporaryStopChange: async (id, ready) => { calls.parts.push(ready ? (await ready.json()) : null); } },
         console: { error() {}, warn() {}, log() {} },
         Date: { now: () => now },
         API_BASE: 'https://mock.local',
         fetch: async (url) => {
-            assert.match(url, /\/student\/my-bus$/);
+            assert.match(url, /\/student\/my-bus(\?details=1)?$/);
             calls.myBus++;
-            return { ok: true, json: async () => ({ ...myBus }) };
+            calls.urls.push(url.split('/student/')[1]);
+            if (slow) await slow;
+            return { ok: true, status: 200, json: async () => ({ ...myBus, ...(serverHasDetails && url.endsWith('details=1') ? { details: DETAILS } : {}) }) };
         },
     };
     const code = [
@@ -85,6 +95,9 @@ function busLoader() {
         'async function fetchBusLocation() { calls.location++; }',
         extractFunc(STUDENT_JS, 'getAssignmentDetailsKey'),
         'function updateStopCardLabel() {}',
+        'let studentBusLoad = null;',
+        extractFunc(STUDENT_JS, 'answerPart'),
+        extractFunc(STUDENT_JS, 'takeEarlyBusAnswer'),
         extractFunc(STUDENT_JS, 'loadStudentBus'),
         'this.loadStudentBus = loadStudentBus;',
     ].join('\n');
@@ -96,23 +109,120 @@ function busLoader() {
         load: (...a) => sandbox.loadStudentBus(...a),
         advance: (ms) => { now += ms; },
         setBus: (patch) => { myBus = { ...myBus, ...patch }; },
+        setSlow: (promise) => { slow = promise; },
     };
 }
 
 test('a poll refreshes the bus but reuses stop, route and allotment details', async () => {
     const t = busLoader();
     await t.load();
-    assert.deepEqual([t.calls.myBus, t.calls.myStop, t.calls.routeStops, t.calls.allotment], [1, 1, 1, 1]);
+    assert.deepEqual([t.calls.myBus, t.calls.myStop, t.calls.routeStops, t.calls.allotment], [2, 1, 1, 1]);
 
     t.advance(5000);
     await t.load();
-    assert.equal(t.calls.myBus, 2);
+    assert.equal(t.calls.myBus, 3);
     assert.deepEqual([t.calls.myStop, t.calls.routeStops, t.calls.allotment], [1, 1, 1],
         'an unchanged assignment must not refetch its details every poll');
 
     t.advance(61000);
     await t.load();
     assert.equal(t.calls.myStop, 2, 'details refresh once they are older than a minute');
+    assert.deepEqual(t.calls.urls, ['my-bus', 'my-bus?details=1', 'my-bus', 'my-bus?details=1']);
+});
+
+test('one answer brings the stop, the route and the temporary stop', async () => {
+    const t = busLoader();
+    await t.load();
+    assert.deepEqual(t.calls.urls, ['my-bus', 'my-bus?details=1'], 'the short answer comes first');
+    assert.equal(t.calls.parts[0].temporary_stop_name, 'North Gate');
+    // A change noticed by the short refresh costs one more request, not four.
+    t.advance(5000);
+    t.setBus({ effective_stop_id: 9 });
+    await t.load();
+    assert.deepEqual(t.calls.urls.slice(2), ['my-bus', 'my-bus?details=1']);
+    assert.equal(t.calls.parts[1].temporary_stop_name, 'North Gate');
+});
+
+test('an older server without details still works', async () => {
+    const t = busLoader({ serverHasDetails: false });
+    await t.load();
+    assert.deepEqual([t.calls.myStop, t.calls.routeStops, t.calls.allotment, t.calls.parts[0]], [1, 1, 1, null]);
+});
+
+test('the answer the page asked for early is used once, and only for the same sign-in', async () => {
+    const answer = { ok: true, status: 200, json: async () => ({ bus_id: 12, bus_number: '12', active_trip: false, assignment_type: 'normal' }) };
+    let t = busLoader({ early: { token: 'jwt', response: Promise.resolve(answer) } });
+    t.setBus({ active_trip: false });
+    await t.load(false, { forceDetails: true });
+    assert.deepEqual(t.calls.urls, ['my-bus?details=1'], 'the short answer was already there');
+    assert.equal(t.calls.banner, 'Trip ended');
+    t.advance(5000);
+    await t.load();
+    assert.deepEqual(t.calls.urls.slice(1), ['my-bus']);
+
+    t = busLoader({ early: { token: 'someone else', response: Promise.resolve(answer) } });
+    await t.load();
+    assert.equal(t.calls.urls[0], 'my-bus');
+    t = busLoader({ early: { token: 'jwt', response: Promise.resolve(null) } }); // no signal at that moment
+    await t.load();
+    assert.equal(t.calls.urls[0], 'my-bus');
+});
+
+test('on a slow connection the 5 s refresh waits instead of discarding the answer', async () => {
+    const t = busLoader();
+    t.setBus({ active_trip: false });
+    let arrive;
+    t.setSlow(new Promise(resolve => { arrive = resolve; }));
+    const first = t.load(false, { forceDetails: true });
+    for (let i = 0; i < 2; i++) { t.advance(5000); await t.load(); }
+    assert.equal(t.calls.myBus, 1);
+    arrive();
+    t.setSlow(null);
+    assert.equal(await first, true);
+    assert.equal(t.calls.banner, 'Trip ended');
+});
+
+test('opening the app shows the last known "not running" at once, marked as being checked', () => {
+    const seen = {};
+    const detail = { textContent: '' };
+    const ctx = vm.createContext({
+        setEtaBanner: (status) => { seen.banner = status; }, setEtaPillState: (state) => { seen.pill = state; },
+        document: { getElementById: () => detail },
+    });
+    vm.runInContext(`${extractFunc(STUDENT_JS, 'showLastKnownBusStatus')}; this.show = showLastKnownBusStatus;`, ctx);
+    ctx.show({ bus_id: 1, active_trip: true });
+    ctx.show(null);
+    assert.deepEqual(seen, {}, 'a running bus is never shown from memory');
+    ctx.show({ bus_id: 1, active_trip: false });
+    assert.deepEqual([seen.banner, seen.pill, detail.textContent], ['Trip ended', 'updating', 'Checking for a live trip…']);
+});
+
+test('no signal does not wipe the temporary stop, and it is back when the app opens', async () => {
+    const src = fs.readFileSync(path.join(ASSETS, 'temporary-stop.js'), 'utf8');
+    const store = { kambus_user_id: '7' };
+    let reply = null;
+    const ctx = vm.createContext({
+        window: {}, console: { warn() {} }, fetch: async () => { if (!reply) throw new Error('offline'); return reply; },
+        localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } },
+    });
+    vm.runInContext([
+        'let temporaryStopChange = null, currentTemporaryContext = null; const SAVED_KEY = "kambus_temporary_stop";',
+        'function getAuthToken() { return "jwt"; } function getApiBase() { return ""; } function renderTemporaryStopStatus() {}',
+        ...['saveTemporaryStop', 'showSavedTemporaryStop', 'loadTemporaryStopChange'].map(n => extractFunc(src, n)),
+        'this.load = loadTemporaryStopChange; this.showSaved = showSavedTemporaryStop; this.reset = () => { temporaryStopChange = null; window.temporaryStopChange = null; };',
+    ].join('\n'), ctx);
+    const answer = (status, data) => ({ ok: status === 200, status, json: async () => data });
+    reply = answer(200, { active: true, temporary_stop_name: 'North Gate', end_date: '2999-01-01' });
+    await ctx.load();
+    for (reply of [null, answer(503, {})]) assert.equal((await ctx.load()).temporary_stop_name, 'North Gate');
+    ctx.reset();
+    ctx.showSaved();
+    assert.equal(ctx.window.temporaryStopChange.temporary_stop_name, 'North Gate');
+    ctx.reset(); store.kambus_user_id = '8'; ctx.showSaved();
+    assert.equal(ctx.window.temporaryStopChange, null, 'never another account\'s stop');
+    reply = answer(200, { active: false });
+    assert.equal(await ctx.load(), null);
+    assert.equal(store.kambus_temporary_stop, undefined);
 });
 
 test('a changed assignment or a forced refresh reloads the details at once', async () => {
@@ -131,11 +241,12 @@ test('a changed assignment or a forced refresh reloads the details at once', asy
 test('resume and focus firing together load the bus once', async () => {
     const t = busLoader();
     await t.load();
+    const before = t.calls.myBus;
     t.advance(200);
     await t.load();
-    assert.equal(t.calls.myBus, 1);
+    assert.equal(t.calls.myBus, before);
     await t.load(false, { forceDetails: true });
-    assert.equal(t.calls.myBus, 2, 'an explicit forceDetails call is never skipped');
+    assert.ok(t.calls.myBus > before, 'an explicit forceDetails call is never skipped');
 });
 
 test('with no trip running the map centres on the stop once, not every poll', async () => {

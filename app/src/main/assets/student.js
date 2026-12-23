@@ -100,6 +100,7 @@ async function executeStudentLogout(options = {}) {
         "kambus_student_profile",
         "kambus_dismissed_alerts",
         "kambus_dismissed_polls",
+        "kambus_temporary_stop",
         "kambus_temporary_stop_draft",
         "kambus_permanent_stop_draft",
         "kambus_qr_pass_cache",
@@ -213,7 +214,7 @@ let lastLocationReceivedAt = null;
 let studentStopPassed = false;
 let studentAssignmentRequest = 0;
 let wsBusRefreshTimer = null;
-function scheduleWsBusRefresh(delayMs = 2000) {
+function scheduleWsBusRefresh(delayMs = 800) {
     if (wsBusRefreshTimer) clearTimeout(wsBusRefreshTimer);
     wsBusRefreshTimer = setTimeout(() => {
         wsBusRefreshTimer = null;
@@ -724,13 +725,13 @@ function updateCollegeMarker() {
 // ROUTE STOPS (ALL STOPS ON ASSIGNED ROUTE)
 // ========================================================================
 
-async function loadRouteStops() {
+async function loadRouteStops(ready = null) {
     const version = studentAssignmentVersion;
     const token = getToken();
     if (!token) return;
 
     try {
-        const response = await fetch(`${API_BASE}/student/my-route-stops`, {
+        const response = ready || await fetch(`${API_BASE}/student/my-route-stops`, {
             headers: {
                 "Authorization": `Bearer ${token}`,
                 "Accept": "application/json"
@@ -1239,7 +1240,7 @@ async function fetchBusLocation() {
 // LOAD STUDENT BUS & ASSIGNMENT
 // ========================================================================
 
-async function loadActiveAlternativeAllotment() {
+async function loadActiveAlternativeAllotment(ready = null) {
     const request = studentAssignmentRequest;
     const token = getToken();
     if (!token) {
@@ -1248,7 +1249,7 @@ async function loadActiveAlternativeAllotment() {
     }
 
     try {
-        const response = await fetch(`${API_BASE}/student/missed-bus/allotment`, {
+        const response = ready || await fetch(`${API_BASE}/student/missed-bus/allotment`, {
             method: "GET",
             headers: {
                 "Accept": "application/json",
@@ -1442,6 +1443,19 @@ function applyStopDataFromPayload(stopData) {
     return true;
 }
 
+// A temporary stop that was just saved for every trip, before the dashboard has reloaded.
+window.showStopNow = function (change) {
+    applyStopDataFromPayload({
+        stop_id: change.temporary_stop_id,
+        stop_name: change.temporary_stop_name,
+        latitude: change.temporary_latitude,
+        longitude: change.temporary_longitude,
+        is_temporary: true,
+        temporary_start_date: change.start_date,
+        temporary_end_date: change.end_date
+    });
+};
+
 // The stop, the route's stops and any missed-bus allotment only change with
 // the assignment, so the 5-second refresh fetches them again only when the
 // assignment changes or once a minute, not on every tick.
@@ -1479,11 +1493,34 @@ function showUnassignedState() {
     }
 }
 
+// One part of the /student/my-bus?details=1 answer, shaped like the response
+// its own address would give, so both are read by the same code.
+function answerPart(part) {
+    if (!part) return null;
+    return {
+        ok: part.ok === true,
+        status: part.ok === true ? 200 : (part.status || 404),
+        json: async () => (part.ok === true ? part.data : { detail: part.detail })
+    };
+}
+
+// The answer student.html asked for before this file was even loaded. Used once.
+async function takeEarlyBusAnswer(token) {
+    const early = window.__earlyBus;
+    window.__earlyBus = null;
+    return early && early.token === token ? await early.response : null;
+}
+
+let studentBusLoad = null;
+
 async function loadStudentBus(forceRefresh = false, options = {}) {
     // The app's visibilitychange and focus events both fire on resume:
     // one request is enough.
     const now = Date.now();
     if (!forceRefresh && !options.forceDetails && now - lastStudentBusLoadAt < 1500) return busTripActive;
+    // On a slow connection the 5-second refresh must wait for the answer on its
+    // way. Asking again threw that answer away, and nothing ever appeared.
+    if (!forceRefresh && !options.forceDetails && studentBusLoad && now - studentBusLoad.at < 12000) return busTripActive;
     lastStudentBusLoadAt = now;
     const request = ++studentAssignmentRequest;
     const token = getToken();
@@ -1491,6 +1528,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         setEtaBanner("Location unavailable", "ETA unavailable");
         return false;
     }
+    const thisLoad = studentBusLoad = { at: now };
 
     try {
         const initialLoginData = getInitialLoginDashboard();
@@ -1511,15 +1549,22 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
 
         window.__studentBusLoadedFromLogin = true;
         window.__studentStopLoadedFromLogin = true;
-        const response = await fetch(`${API_BASE}/student/my-bus`, {
+        const askBus = (details) => fetch(`${API_BASE}/student/my-bus${details ? "?details=1" : ""}`, {
             method: "GET",
             headers: {
                 "Accept": "application/json",
                 "Authorization": `Bearer ${token}`
             }
         });
+        // Opening the app: the short answer first, because it says within a moment
+        // whether the bus is running. After that, everything in one request.
+        const wantDetails = forceRefresh || (Boolean(assignmentDetailsKey) &&
+            Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS);
+        const response = await takeEarlyBusAnswer(token) || await askBus(wantDetails);
 
         const data = await response.json();
+        let details = data?.details || null;
+        if (data) delete data.details;
         if (request !== studentAssignmentRequest) return false;
 
         if (!response.ok || !data.bus_id) {
@@ -1572,11 +1617,20 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
             detailsKey !== assignmentDetailsKey ||
             Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS;
         if (detailsStale) {
+            if (!details && !wantDetails) {
+                // Just opened, or the short answer showed a change: one request brings the rest.
+                const fuller = await askBus(true).then(r => (r.ok ? r.json() : null)).catch(() => null);
+                if (request !== studentAssignmentRequest) return false;
+                details = fuller?.details || null;
+            }
             await Promise.all([
-                loadMyStop(!assignedStop, true),
-                loadRouteStops(),
-                loadActiveAlternativeAllotment(),
-                window.loadTemporaryStopChange?.()
+                loadMyStop(!assignedStop, true, answerPart(details?.stop)),
+                loadRouteStops(answerPart(details?.route_stops)),
+                loadActiveAlternativeAllotment(answerPart(details?.allotment)),
+                // Left out when the college's plan has no stop changes.
+                window.loadTemporaryStopChange?.(null, details
+                    ? (answerPart(details.temporary_stop_change) || answerPart({ ok: false, status: 403 }))
+                    : null)
             ]);
             if (request !== studentAssignmentRequest) return false;
             assignmentDetailsKey = detailsKey;
@@ -1623,7 +1677,19 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         console.error("[ERROR] Failed to load assigned bus from API:", error);
         setEtaBanner("Bus unavailable", "ETA unavailable");
         return false;
+    } finally {
+        if (studentBusLoad === thisLoad) studentBusLoad = null;
     }
+}
+
+// Opening the app: what was true last time is on screen at once, marked as
+// being checked. The live answer replaces it a moment later.
+function showLastKnownBusStatus(cached) {
+    if (!cached || !cached.bus_id || cached.active_trip !== false) return;
+    setEtaBanner("Trip ended", "Bus is not travelling");
+    const detail = document.getElementById("myStopEta");
+    if (detail) detail.textContent = "Checking for a live trip…";
+    setEtaPillState("updating");
 }
 
 // ========================================================================
@@ -1694,7 +1760,7 @@ function setMyStopState(name, route, bus, driver, showRetry = false) {
 // alongside this; kept as a no-op so existing callers don't need changing.
 function updateMyStopLive(_eta) {}
 
-async function loadMyStop(showLoading = true, forceRefresh = false) {
+async function loadMyStop(showLoading = true, forceRefresh = false, ready = null) {
     const version = studentAssignmentVersion;
     const token = getToken();
     if (!token) return false;
@@ -1720,7 +1786,7 @@ async function loadMyStop(showLoading = true, forceRefresh = false) {
     }
 
     try {
-        const response = await fetch(`${API_BASE}/student/my-stop`, {
+        const response = ready || await fetch(`${API_BASE}/student/my-stop`, {
             method: "GET",
             headers: {
                 "Accept": "application/json",
@@ -1731,6 +1797,8 @@ async function loadMyStop(showLoading = true, forceRefresh = false) {
         const stopData = await response.json();
         if (version !== studentAssignmentVersion) return false;
 
+        // A server hiccup is not news about the stop: keep showing the one we know.
+        if (!response.ok && response.status >= 500 && assignedStop) return false;
         if (!response.ok) {
             assignedStop = null;
             const noAssignment = response.status === 404;
@@ -1753,6 +1821,7 @@ async function loadMyStop(showLoading = true, forceRefresh = false) {
     } catch (error) {
         if (version !== studentAssignmentVersion) return false;
         console.error("[ERROR] Unable to load assigned stop from API:", error);
+        if (assignedStop) return false; // no signal: keep showing the stop we know
         assignedStop = null;
 
         setMyStopState(
@@ -4599,6 +4668,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (initialLoginData.stop_id) {
             applyStopDataFromPayload(initialLoginData);
         }
+        showLastKnownBusStatus(initialLoginData);
     }
 
     // 1. Initialize Map
@@ -4630,9 +4700,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // 3. Start the existing dashboard loads together so the screen fills quickly.
     // The existing inline loading labels remain visible until each request resolves.
+    // The bus answer brings the stop, the route and any temporary stop with it.
+    window.showSavedTemporaryStop?.();
     startLiveTracking();
     loadTravelStatus();
-    loadTemporaryStopChange();
     updateMissedBusButtonUI();
 
     const temporaryStartDate = document.getElementById("temporaryStartDate");
