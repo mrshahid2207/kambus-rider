@@ -134,6 +134,16 @@ describe('Unified StopSelector Component', () => {
             assert.equal(payload.end_date, '2026-12-01');
         });
 
+        test('one tap uses the chosen stop for the other trip too', () => {
+            StopSelector.setMode('temporary');
+            Object.assign(StopSelector.state.temp, { morningEnabled: true, eveningEnabled: false, evening: null, startDate: '2026-11-29', endDate: '2026-12-01' });
+            StopSelector.setTempLocation('morning', { stopId: 105, stopName: 'Stop1' });
+            assert.equal(StopSelector.state.temp.evening, null, 'nothing is filled in without the tap');
+            StopSelector.useStopForBothTrips();
+            const payload = StopSelector.buildTemporaryPayload();
+            assert.deepEqual([payload.morning_location, payload.evening_location], [{ stop_id: 105 }, { stop_id: 105 }]);
+        });
+
         test('Temp evening-only: morning toggle OFF, evening toggle ON', () => {
             StopSelector.setMode('temporary');
             StopSelector.state.temp.morningEnabled = false;

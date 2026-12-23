@@ -2390,6 +2390,12 @@
                     </div>
                 </div>
 
+                <!-- Only one trip is changed: say so, and offer the other -->
+                <div id="stopSelectorTempOtherTrip" class="hidden" style="padding: 12px; border-radius: 12px; background: #E8EFF1; color: #173541; font-size: 13px; line-height: 1.4;">
+                    <p id="stopSelectorTempOtherTripText"></p>
+                    <button id="stopSelectorTempOtherTripBtn" type="button" onclick="window.StopSelector && window.StopSelector.useStopForBothTrips()" class="mt-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-800 text-xs font-bold"></button>
+                </div>
+
                 <!-- Route Coverage & Alternate Bus Picker (populated via /student/temporary-stop-change/check-route) -->
                 <div id="stopSelectorTempRouteCheckBox" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
                     <div id="stopSelectorTempRouteStatus" style="padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1.4;"></div>

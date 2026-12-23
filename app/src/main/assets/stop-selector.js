@@ -805,6 +805,34 @@
             if (eveningPreview) {
                 eveningPreview.innerHTML = `<span>${formatStopDisplay(state.temp.evening)}</span>`;
             }
+            renderTempOtherTrip();
+        }
+
+        // The trip left at the usual stop, when only one is being changed.
+        function tempOtherTrip() {
+            const t = state.temp;
+            if (t.morningEnabled === t.eveningEnabled) return null;
+            const from = t.morningEnabled ? "morning" : "evening";
+            return isLocationValid(t[from]) ? { from, to: from === "morning" ? "evening" : "morning", stop: t[from] } : null;
+        }
+
+        function renderTempOtherTrip() {
+            const box = document.getElementById("stopSelectorTempOtherTrip");
+            if (!box) return;
+            const other = tempOtherTrip();
+            box.classList.toggle("hidden", !other);
+            if (!other) return;
+            document.getElementById("stopSelectorTempOtherTripText").textContent =
+                `Only the ${other.from} changes. In the ${other.to} you keep your usual stop.`;
+            document.getElementById("stopSelectorTempOtherTripBtn").textContent =
+                `Use ${formatStopDisplay(other.stop)} in the ${other.to} too`;
+        }
+
+        function useStopForBothTrips() {
+            const other = tempOtherTrip();
+            if (!other) return;
+            state.temp[`${other.to}Enabled`] = true;
+            setTempLocation(other.to, other.stop);
         }
 
         function renderPermUI() {
@@ -1810,6 +1838,7 @@
             close,
             setMode,
             onTempToggleChanged,
+            useStopForBothTrips,
             onPermMorningSelected,
             onPermEveningSelected,
             onPermDiffDropChanged,

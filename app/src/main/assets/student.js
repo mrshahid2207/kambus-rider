@@ -1433,6 +1433,10 @@ function applyStopDataFromPayload(stopData) {
         `Driver: ${mergedAssignment.driver_name || "Unavailable"}`
     );
 
+    // Named only when morning and evening use different stops.
+    const heroStop = document.getElementById("myStopName");
+    if (heroStop) heroStop.setAttribute("data-trip", stopData.stop_trip || "");
+
     const passStopName = document.getElementById("passStopName");
     if (passStopName) {
         passStopName.textContent = assignedStop.name;
