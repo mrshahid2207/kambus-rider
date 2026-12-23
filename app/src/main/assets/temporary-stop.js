@@ -752,6 +752,7 @@
     }
 
     function renderTemporaryStopStatus() {
+        window.renderTemporaryStopNote?.(temporaryStopChange);
         const statusBox = document.getElementById("temporaryStopStatus");
         const cancelBtn = document.getElementById("cancelTemporaryStopBtn");
         const tempBtnText = document.querySelector("#btnTemporaryStop span");

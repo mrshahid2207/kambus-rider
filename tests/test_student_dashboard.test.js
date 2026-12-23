@@ -70,12 +70,12 @@ function busLoader() {
         'let assignmentDetailsKey = null, assignmentDetailsLoadedAt = 0, lastStudentBusLoadAt = 0;',
         'let idleMapCenteredStopId = null;',
         'function getToken() { return "jwt"; }',
-        'function setEtaBanner() {}',
+        'function setEtaBanner(status) { calls.banner = status; }',
         'function getInitialLoginDashboard() { return null; }',
         'function syncCachedStudentDashboard() {}',
         'function clearStudentAssignmentTracking() { assignedStop = null; lastStudentBusLoadAt = 0; assignmentDetailsKey = null; idleMapCenteredStopId = null; }',
         'function updateStudentDashboard() {}',
-        'async function loadMyStop() { calls.myStop++; assignedStop = { id: 1, latitude: 18, longitude: 79.5 }; }',
+        'async function loadMyStop() { calls.bannerBeforeStop = calls.banner; calls.myStop++; assignedStop = { id: 1, latitude: 18, longitude: 79.5 }; }',
         'async function loadRouteStops() { calls.routeStops++; }',
         'async function loadActiveAlternativeAllotment() { calls.allotment++; }',
         'function removeBusMarker() {}',
@@ -361,4 +361,38 @@ test('a student with no bus sees a clear empty state, not endless placeholders',
     assert.equal(els.driverPhoneLink.attrs.href, undefined, 'Call must not dial anything');
     assert.ok(els.driverPhoneLink.cls.has('pointer-events-none'));
     assert.match(extractFunc(STUDENT_JS, 'loadStudentBus'), /No bus assigned to this student"\) \{[\s\S]{0,120}showUnassignedState\(\)/);
+});
+
+test('"Bus is not running" shows before the stop and route have loaded', async () => {
+    const t = busLoader();
+    t.setBus({ active_trip: false });
+    await t.load();
+    assert.equal(t.calls.bannerBeforeStop, 'Trip ended');
+});
+
+test('a new stop on the same bus reloads the stop at the next poll', async () => {
+    const t = busLoader();
+    t.setBus({ effective_stop_id: 1 });
+    await t.load();
+    t.advance(5000);
+    t.setBus({ effective_stop_id: 4 });
+    await t.load();
+    assert.equal(t.calls.myStop, 2);
+});
+
+test('the dashboard names the temporary stop and the trips it covers', () => {
+    const ctx = vm.createContext({});
+    vm.runInContext(`${extractFunc(STUDENT_JS, '_formatAssignmentShortDate')}; ${extractFunc(STUDENT_JS, 'temporaryStopNote')}; this.note = temporaryStopNote;`, ctx);
+    const base = { active: true, start_date: '2026-12-23', end_date: '2026-12-25' };
+    assert.equal(ctx.note({ ...base, evening_temporary_stop_name: 'B' }), 'Temporary evening stop till 25 Dec: B');
+    assert.equal(ctx.note({ ...base, morning_temporary_stop_name: 'A', evening_temporary_stop_name: 'B' }), 'Temporary stops till 25 Dec: morning A, evening B');
+    assert.equal(ctx.note({ ...base, active: false, scheduled: true, morning_temporary_stop_name: 'A', evening_temporary_stop_name: 'A' }), 'Temporary stop from 23 Dec till 25 Dec: A');
+    assert.equal(ctx.note(null), '');
+    assert.equal(ctx.note({ ...base, active: false }), '');
+});
+
+test('the stop stays on the dashboard while the bus is not running', () => {
+    const css = fs.readFileSync(path.join(ASSETS, 'student.css'), 'utf8');
+    assert.doesNotMatch(css, /is-off \.hero-stop \{[^}]*display: none/);
+    assert.match(STUDENT_HTML, /id="temporaryStopNote"/);
 });
