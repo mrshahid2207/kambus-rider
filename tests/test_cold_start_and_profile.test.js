@@ -113,6 +113,9 @@ describe('Cold-start cache reconciliation, single render path & breakdown SOS pe
             extractFunc(src, 'setMyStopState'),
             extractFunc(src, 'updateStudentDashboard'),
             extractFunc(src, 'updateStopCardLabel'),
+            'let studentBusLoad = null;',
+            extractFunc(src, 'answerPart'),
+            extractFunc(src, 'takeEarlyBusAnswer'),
             extractFunc(src, 'loadStudentBus'),
             extractFunc(src, 'loadMyStop'),
         ].join('\n\n');
@@ -167,7 +170,7 @@ describe('Cold-start cache reconciliation, single render path & breakdown SOS pe
             stopMarker: null,
             fetch: async (url) => {
                 fetchedUrls.push(url);
-                if (url.endsWith('/student/my-bus')) {
+                if (/\/student\/my-bus(\?details=1)?$/.test(url)) {
                     return {
                         ok: true,
                         json: async () => ({
