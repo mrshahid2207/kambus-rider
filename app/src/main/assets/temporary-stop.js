@@ -564,7 +564,7 @@
     async function checkTemporaryStopRoute() {
         if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
             if (typeof window.showPlanUpgradePrompt === "function") {
-                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+                window.showPlanUpgradePrompt("Temporary Stop Change");
             }
             return;
         }
@@ -1009,7 +1009,7 @@
     async function openTemporaryStopModal(targetContext = null) {
         if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
             if (typeof window.showPlanUpgradePrompt === "function") {
-                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+                window.showPlanUpgradePrompt("Temporary Stop Change");
             }
             return;
         }
@@ -1095,7 +1095,7 @@
         if (studentFeatureSubmitting) return;
         if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
             if (typeof window.showPlanUpgradePrompt === "function") {
-                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow students to temporarily use an alternate stop along the bus route.");
+                window.showPlanUpgradePrompt("Temporary Stop Change");
             }
             return;
         }

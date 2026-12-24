@@ -4605,75 +4605,37 @@ function hasEntitlement(featureName) {
     return campusEntitlements.features.includes(featureName);
 }
 
-function showPlanUpgradePrompt(featureName, requiredTier, benefitDescription) {
-    const tierName = requiredTier.charAt(0).toUpperCase() + requiredTier.slice(1);
-    const msg = `${featureName} requires the ${tierName} plan or higher.\n${benefitDescription || "Contact your campus administrator to upgrade."}`;
+// Students cannot change the plan, so say what it means for them, without the plan's name.
+function showPlanUpgradePrompt(featureName) {
+    const title = `${featureName} is not available`;
+    const message = "Your college's KAMBUS plan does not include this. Please ask your transport office.";
     if (typeof KambusNotify !== "undefined" && KambusNotify.notify) {
-        KambusNotify.notify({
-            type: "warn",
-            title: `${tierName} Plan Required`,
-            message: msg
-        });
+        KambusNotify.notify({ type: "warn", title, message });
     } else {
-        alert(msg);
+        alert(`${title}\n${message}`);
     }
 }
 
+// A small lock on what the college's plan does not include (student.css). It is an attribute
+// because the wait button replaces its own classes and content.
 function applyStudentFeatureGating() {
-    const btnWait = document.getElementById("btnWaitRequest");
-    if (btnWait) {
-        if (!hasEntitlement("wait_request")) {
-            btnWait.classList.add("plan-gated-feature");
-            if (!btnWait.querySelector(".plan-gate-badge")) {
-                const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
-                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
-                btnWait.appendChild(badge);
-            }
+    const needs = {
+        btnWaitRequest: "wait_request",
+        btnTemporaryStop: "temporary_stop_change",
+        drawerRequestAdmin: "student_to_admin_query",
+        drawerGroupRequests: "student_to_admin_query"
+    };
+    for (const [id, feature] of Object.entries(needs)) {
+        const button = document.getElementById(id);
+        if (!button) continue;
+        if (hasEntitlement(feature)) {
+            button.removeAttribute("data-plan-locked");
+            button.removeAttribute("aria-description");
         } else {
-            btnWait.classList.remove("plan-gated-feature");
-            btnWait.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
+            button.setAttribute("data-plan-locked", "");
+            button.setAttribute("aria-description", "Not in your college's plan");
         }
     }
-
-    const btnTemp = document.getElementById("btnTemporaryStop");
-    if (btnTemp) {
-        if (!hasEntitlement("temporary_stop_change")) {
-            btnTemp.classList.add("plan-gated-feature");
-            if (!btnTemp.querySelector(".plan-gate-badge")) {
-                const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1.5 inline-flex items-center gap-0.5";
-                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Top`;
-                btnTemp.appendChild(badge);
-            }
-        } else {
-            btnTemp.classList.remove("plan-gated-feature");
-            btnTemp.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
-        }
-    }
-
-    const btnMsg = document.getElementById("drawerRequestAdmin") || document.querySelector(`[onclick*="openMessageAdminModal"]`);
-    if (btnMsg) {
-        if (!hasEntitlement("student_to_admin_query")) {
-            btnMsg.classList.add("plan-gated-feature");
-            if (!btnMsg.querySelector(".plan-gate-badge")) {
-                const badge = document.createElement("span");
-                badge.className = "plan-gate-badge text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded ml-auto mr-1 inline-flex items-center gap-0.5";
-                badge.innerHTML = `<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Premium`;
-                const arrow = btnMsg.querySelector(".drawer-item-arrow");
-                if (arrow) {
-                    btnMsg.insertBefore(badge, arrow);
-                } else {
-                    btnMsg.appendChild(badge);
-                }
-            }
-        } else {
-            btnMsg.classList.remove("plan-gated-feature");
-            btnMsg.querySelectorAll(".plan-gate-badge").forEach(el => el.remove());
-        }
-    }
-
-
 }
 
 window.hasEntitlement = hasEntitlement;
@@ -4901,7 +4863,7 @@ window.loadAdminMessageHistory = loadAdminMessageHistory;
 
 window.openMessageAdminModal = function() {
     if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("student_to_admin_query")) {
-        window.showPlanUpgradePrompt("Message Admin", "Premium", "Direct inquiry channel with campus transport administrators.");
+        window.showPlanUpgradePrompt("Message Admin");
         return;
     }
     const modal = document.getElementById("messageAdminModal");
@@ -5716,7 +5678,7 @@ window.selectPermPickup = function(lat, lng, address = null) {
 window.checkPermStopRoute = async function() {
     if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
         if (typeof window.showPlanUpgradePrompt === "function") {
-            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+            window.showPlanUpgradePrompt("Permanent Stop Change");
         }
         return;
     }
@@ -5949,7 +5911,7 @@ window.openPermanentStopModal = async function() {
     window.closeStudentMenuDrawer();
     if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
         if (typeof window.showPlanUpgradePrompt === "function") {
-            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+            window.showPlanUpgradePrompt("Permanent Stop Change");
         }
         return;
     }
@@ -6029,7 +5991,7 @@ window.submitPermanentStopChange = async function(event) {
     if (event) event.preventDefault();
     if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
         if (typeof window.showPlanUpgradePrompt === "function") {
-            window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+            window.showPlanUpgradePrompt("Permanent Stop Change");
         }
         return;
     }

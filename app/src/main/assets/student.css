@@ -93,6 +93,16 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 #actionGrid > .action-btn:disabled svg { color: #7a929a !important; }
 #btnNotTravelling.is-skipped { background: transparent !important; }
 #actionGrid > #btnNotTravelling.is-skipped svg { background: #fbf1dc; color: #8a5f0a !important; }
+/* Not in the college's plan: a quiet icon with a small lock. A tap says why. */
+#actionGrid > .action-btn { position: relative; }
+#actionGrid > .action-btn[data-plan-locked], #actionGrid > .action-btn[data-plan-locked] span { color: #5b737b !important; }
+#actionGrid > .action-btn[data-plan-locked] svg { background: #f6f8f8; color: #8fa3aa !important; }
+[data-plan-locked]::after {
+  content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%;
+  background: #e3ebec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23173541' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+#actionGrid > .action-btn[data-plan-locked]::after { position: absolute; top: -4px; left: calc(50% + 10px); box-shadow: 0 0 0 2px #fff; }
+.drawer-menu-item[data-plan-locked] .drawer-item-arrow { display: none; }
 #missedBusStatus { border: 0; background: var(--ok-bg, #e4f2eb); font-size: 13px; font-weight: 600; }
 
 /* Short phones: keep at least a third of the screen for the map */
