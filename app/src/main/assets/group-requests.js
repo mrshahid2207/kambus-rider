@@ -147,7 +147,7 @@
 
     async function open() {
         if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("student_to_admin_query")) {
-            window.showPlanUpgradePrompt("Group requests", "Premium", "Several students ask the transport office together.");
+            window.showPlanUpgradePrompt("Group requests");
             return;
         }
         sheet().classList.remove("hidden");

@@ -276,7 +276,7 @@
         function setMode(mode) {
             if (mode === "permanent" && typeof window !== "undefined" && typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
                 if (typeof window.showPlanUpgradePrompt === "function") {
-                    window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+                    window.showPlanUpgradePrompt("Permanent Stop Change");
                 }
                 return;
             }
@@ -1757,9 +1757,10 @@
             }
             state.context = (openOptions && openOptions.context) ? openOptions.context : null;
 
-            if (state.mode === "permanent" && typeof window !== "undefined" && typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
+            // Say so before the form is filled in, not after.
+            if (typeof window !== "undefined" && typeof window.hasEntitlement === "function" && !window.hasEntitlement("temporary_stop_change")) {
                 if (typeof window.showPlanUpgradePrompt === "function") {
-                    window.showPlanUpgradePrompt("Permanent Stop Change", "Top", "Allow students to permanently change their assigned bus and stop.");
+                    window.showPlanUpgradePrompt("Stop Change");
                 }
                 return;
             }

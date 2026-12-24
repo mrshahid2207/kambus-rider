@@ -12,7 +12,7 @@ const files = fs.readdirSync(ASSETS).filter(f => /\.(html|js)$/.test(f));
 const read = f => fs.readFileSync(path.join(ASSETS, f), 'utf8');
 
 // Class-like names that are not Tailwind utilities, or are built at run time.
-const NOT_UTILITIES = new Set(['toast-', 'plan-gate-badge', 'pd-card-skeleton', 'divide-border', 'py-0.2']);
+const NOT_UTILITIES = new Set(['toast-', 'pd-card-skeleton', 'divide-border', 'py-0.2']);
 
 function definedClasses() {
     let css = fs.readdirSync(ASSETS).filter(f => f.endsWith('.css')).map(read).join('\n');

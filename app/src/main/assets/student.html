@@ -3081,7 +3081,7 @@
     async function openWaitModal() {
         if (typeof window.hasEntitlement === "function" && !window.hasEntitlement("wait_request")) {
             if (typeof window.showPlanUpgradePrompt === "function") {
-                window.showPlanUpgradePrompt("Wait Request", "Top", "Allow students to request short delays when running late.");
+                window.showPlanUpgradePrompt("Wait Request");
             }
             return;
         }

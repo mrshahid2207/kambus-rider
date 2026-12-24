@@ -1278,13 +1278,13 @@
         return window.campusEntitlements.features.includes(featureName);
     };
 
-    window.showPlanUpgradePrompt = function(featureName, requiredTier, benefitDescription) {
-        const tierName = requiredTier.charAt(0).toUpperCase() + requiredTier.slice(1);
-        const msg = `${featureName} requires the ${tierName} plan or higher. ${benefitDescription || "Contact your campus administrator to upgrade."}`;
+    window.showPlanUpgradePrompt = function(featureName) {
+        const title = `${featureName} is not available`;
+        const message = "Your school's KAMBUS plan does not include this. Please ask the transport office.";
         if (typeof notifyUser === "function") {
-            notifyUser("warn", `${tierName} Plan Required`, msg);
+            notifyUser("warn", title, message);
         } else {
-            alert(msg);
+            alert(`${title}\n${message}`);
         }
     };
 
@@ -1341,9 +1341,9 @@
         if (!child) return;
         if (typeof hasEntitlement === "function" && !hasEntitlement("temporary_stop_change")) {
             if (typeof window.showPlanUpgradePrompt === "function") {
-                window.showPlanUpgradePrompt("Temporary Stop Change", "Top", "Allow parents and students to temporarily use an alternate stop.");
+                window.showPlanUpgradePrompt("Temporary Stop Change");
             } else {
-                alert("Temporary Stop Change requires the Top plan or higher.");
+                alert("Temporary Stop Change is not available.");
             }
             return;
         }
