@@ -65,12 +65,24 @@
         if (message) part("friendsMessage").scrollIntoView?.({ block: "nearest" });
     }
 
+    // The dot on the dashboard icon: somebody waits for an answer.
+    function showWaiting(answer) {
+        const waiting = (answer.incoming || []).length;
+        part("friendsBadge")?.classList.toggle("hidden", !waiting);
+        part("friendsBtn")?.setAttribute("aria-label", waiting ? `Friends, ${waiting} waiting for your answer` : "Friends");
+    }
+
+    async function check() {
+        if (window.KambusAuth?.getToken()) showWaiting(await window.KambusRouteChange.ask("/student/friends"));
+    }
+
     let latest = 0;
 
     async function load() {
         const turn = ++latest;
         const answer = await window.KambusRouteChange.ask("/student/friends");
         if (turn !== latest) return;
+        showWaiting(answer);
         part("friendsList").innerHTML = listHtml(answer);
         part("friendsShare").checked = answer.share_boarding;
     }
@@ -111,8 +123,11 @@
 
     function refresh() {
         const modal = part("friendsModal");
-        if (modal && !modal.classList.contains("hidden")) load().catch(() => {});
+        (modal && !modal.classList.contains("hidden") ? load() : check()).catch(() => {});
     }
+
+    // After the dashboard itself, so the bus status is never held up.
+    window.addEventListener?.("load", () => setTimeout(refresh, 3000));
 
     window.KambusFriends = { open, close, refresh, listHtml };
 })();
