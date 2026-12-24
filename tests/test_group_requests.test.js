@@ -53,3 +53,21 @@ test("the back button closes both sheets", () => {
     assert.ok(html.includes('["routeChangeModal"') && html.includes('["groupRequestsModal"') && html.includes('["friendsModal"'));
     assert.ok(fs.readFileSync(path.join(main, "java/com/example/kambus/MainActivity.kt"), "utf8").includes("'routeChangeModal'"));
 });
+
+test("the friends icon on the dashboard shows a dot only while somebody waits", async () => {
+    assert.match(read("student.html"), /id="friendsBtn"[^>]*KambusFriends\.open\(\)/);
+    const hidden = {};
+    let incoming = [{ id: 1 }];
+    const scope = {
+        window: { KambusAuth: { getToken: () => "t" }, KambusRouteChange: { ask: async () => ({ incoming }) } },
+        document: { getElementById: id => id === "friendsModal" ? null : { classList: { toggle: (_, off) => { hidden[id] = off; } }, setAttribute() {} } }
+    };
+    vm.runInNewContext(read("friends.js"), scope);
+    scope.window.KambusFriends.refresh();
+    await new Promise(setImmediate);
+    assert.strictEqual(hidden.friendsBadge, false);
+    incoming = [];
+    scope.window.KambusFriends.refresh();
+    await new Promise(setImmediate);
+    assert.strictEqual(hidden.friendsBadge, true);
+});
