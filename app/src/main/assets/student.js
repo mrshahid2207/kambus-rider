@@ -2922,11 +2922,12 @@ if (typeof KambusNotify !== "undefined") {
                     return;
                 }
 
-                if (data.type === "group_request") {
+                if (data.type === "group_request" || data.type === "friends") {
                     if (typeof KambusNotify !== "undefined") {
                         KambusNotify.notify({ type: "info", title: data.title, message: data.message, duration: 7000 });
                     }
                     window.KambusGroupRequests?.refresh();
+                    window.KambusFriends?.refresh();
                     window.KambusNotificationCenter?.refresh();
                     return;
                 }
