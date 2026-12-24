@@ -1,4 +1,4 @@
-// The bus drives another route for some days (an exam day, a closed road).
+// The bus drives another route for some days.
 // Says so on the dashboard and lets the student or parent choose another stop
 // or bus for those days. Used by student.html and parent.html.
 (function () {
