@@ -854,6 +854,8 @@
                     <div><span>Route</span><b>${escapeHtml(child.route_name || "Standard route")}</b></div>
                     <div><span>Pickup stop</span><b>${escapeHtml(child.stop_name || "Not assigned")}</b></div>
                 </div>
+                ${child.route_change ? `<div class="pd-facts" onclick="event.stopPropagation()" style="display:block">
+                    <button type="button" class="pd-btn ${child.route_change.must_choose ? "pri" : ""}" style="width:100%;height:auto;padding:10px 12px;text-align:left" onclick="window.parentApp?.openRouteChange?.(${index})">${escapeHtml(window.KambusRouteChange.text(child.route_change))}</button></div>` : ""}
                 <div class="pd-acts" onclick="event.stopPropagation()">
                     <button type="button" class="pd-btn ${isOff ? 'warn' : ''}" onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Resume Travelling" : "Not travelling"}</button>
                     <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Stop Change</button>
@@ -1329,6 +1331,11 @@
         }
     }
 
+    function openRouteChange(index) {
+        const child = linkedChildren[index];
+        if (child) window.KambusRouteChange.open({ studentId: child.student_id || child.id, onSaved: () => fetchMyChildren() });
+    }
+
     async function openTemporaryStop(index) {
         const child = linkedChildren[index];
         if (!child) return;
@@ -1375,6 +1382,7 @@
         toggleCard: toggleCard,
         toggleNotTravelling: toggleNotTravelling,
         openTemporaryStop: openTemporaryStop,
+        openRouteChange: openRouteChange,
         logout: logout
     };
 

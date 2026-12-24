@@ -937,12 +937,13 @@ const stopIcon = L.divIcon({
 });
 
 function updateStopMarker() {
-    if (!map || !assignedStop) return;
+    if (!map) return;
 
     if (stopMarker) {
         map.removeLayer(stopMarker);
         stopMarker = null;
     }
+    if (!assignedStop) return;
 
     const isTemp = assignedStop.is_temporary === true;
     const titleText = isTemp ? "Temporary Pickup Stop" : "Your Assigned Stop";
@@ -1392,7 +1393,9 @@ function applyStopDataFromPayload(stopData) {
             busLabel,
             `Driver: ${mergedAssignment.driver_name || "Unavailable"}`
         );
+        document.getElementById("myStopName")?.setAttribute("data-trip", "");
         window.updateDrawerHeader?.();
+        updateStopMarker();
         return true;
     }
 
@@ -1617,7 +1620,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         }
 
         const detailsKey = getAssignmentDetailsKey(data);
-        const detailsStale = forceRefresh || options.forceDetails || !assignedStop ||
+        const detailsStale = forceRefresh || options.forceDetails || (!assignedStop && !data.needs_stop_selection) ||
             detailsKey !== assignmentDetailsKey ||
             Date.now() - assignmentDetailsLoadedAt > ASSIGNMENT_DETAILS_MAX_AGE_MS;
         if (detailsStale) {
@@ -1637,6 +1640,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
                     : null)
             ]);
             if (request !== studentAssignmentRequest) return false;
+            if (details?.route_change?.ok) renderRouteChange(details.route_change.data);
             assignmentDetailsKey = detailsKey;
             assignmentDetailsLoadedAt = Date.now();
         }
@@ -1721,6 +1725,17 @@ function temporaryStopNote(change) {
     if (morning && !evening) return `Temporary morning stop ${when}: ${morning}`;
     if (evening && !morning) return `Temporary evening stop ${when}: ${evening}`;
     return `Temporary stop ${when}: ${morning || change.temporary_stop_name || "your pinned place"}`;
+}
+
+// The bus drives another route for some days; tapping opens the choice.
+function renderRouteChange(change) {
+    const note = document.getElementById("routeChangeNote");
+    if (!note || !window.KambusRouteChange) return;
+    const text = window.KambusRouteChange.text(change);
+    note.textContent = text;
+    note.classList.toggle("hidden", !text);
+    note.classList.toggle("must-choose", Boolean(change?.must_choose));
+    note.onclick = () => window.KambusRouteChange.open({ onSaved: () => loadStudentBus(true) });
 }
 
 window.renderTemporaryStopNote = function (change) {

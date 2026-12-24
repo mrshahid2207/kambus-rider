@@ -135,6 +135,8 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 /* Which trips a temporary stop covers */
 .hero-temp { margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.35; }
 .hero-temp.hidden, .is-unassigned .hero-temp { display: none; }
+.hero-route { white-space: normal; overflow: visible; line-height: 1.35; display: block; width: 100%; min-height: 44px; border: 0; text-align: left; cursor: pointer; }
+.hero-route.must-choose { background: #f3c265; color: #173541; font-weight: 700; }
 
 /* Delay line under the arrival time */
 .hero-traffic { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: #fdf0d9; color: #7a4a06; font-size: 14px; font-weight: 600; line-height: 1.25; }
