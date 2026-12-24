@@ -129,5 +129,5 @@
         }
     }
 
-    window.KambusRouteChange = { text, optionsHtml, open };
+    window.KambusRouteChange = { text, optionsHtml, open, ask };
 })();

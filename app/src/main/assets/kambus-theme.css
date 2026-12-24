@@ -291,3 +291,47 @@ html.kambus-keyboard .pd-tabs { display: none !important; }
 .rc-sheet .rc-message { margin-top: 10px; font-weight: 600; color: #1f6b4f; }
 .rc-sheet .rc-message.is-bad { color: #b02a34; }
 .rc-close { width: 100%; min-height: 48px; margin-top: 14px; border: 0; border-radius: 14px; background: #eef2f2; color: #173541; font-size: 15px; font-weight: 700; cursor: pointer; }
+
+/* Group requests (group-requests.js) */
+.gr-card { margin-top: 12px; padding: 14px; border: 1.5px solid #d6e0e2; border-radius: 16px; }
+.gr-meta, .gr-state { display: block; font-size: 13px; color: #52707a; }
+.gr-card .gr-text { margin: 4px 0 8px; font-size: 16px; font-weight: 600; color: #173541; overflow-wrap: anywhere; white-space: pre-line; }
+.gr-state { font-weight: 600; }
+.gr-state.is-accepted { color: #1f6b4f; }
+.gr-state.is-declined { color: #b02a34; }
+.gr-card .gr-reply { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: #eef2f2; color: #173541; overflow-wrap: anywhere; }
+.gr-btn { width: 100%; min-height: 48px; margin-top: 10px; border: 0; border-radius: 14px; background: #eef2f2; color: #173541; font-size: 15px; font-weight: 700; cursor: pointer; }
+.gr-btn.is-main { background: #173541; color: #fff; }
+.gr-btn:disabled { opacity: .6; }
+.rc-sheet .gr-hint { margin-top: 14px; }
+#groupRequestForm { margin-top: 20px; padding-top: 16px; border-top: 1px solid #d6e0e2; }
+#groupRequestForm > label { display: block; margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+#groupRequestForm textarea { width: 100%; font-size: 16px; }
+#groupRequestForm fieldset { margin: 0 0 14px; padding: 0; border: 0; }
+#groupRequestForm legend, #friendsForm > label { display: block; margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+#groupRequestForm textarea { margin-bottom: 14px; }
+.gr-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.gr-choices label { position: relative; cursor: pointer; }
+.gr-choices input { position: absolute; opacity: 0; }
+.gr-choices span { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1.5px solid #d6e0e2; border-radius: 22px; font-size: 14px; font-weight: 600; }
+.gr-choices input:checked + span { border-color: #1f7a6c; background: #e4f2ef; }
+.gr-choices input[type=checkbox]:checked + span::before { content: "\2713"; margin-right: 6px; }
+.gr-choices input:focus-visible + span { outline: 3px solid #f3c265; }
+.gr-link { min-height: 44px; border: 0; background: none; color: #1f6b5e; font-size: 14px; font-weight: 700; cursor: pointer; }
+.gr-add { display: flex; gap: 8px; }
+.gr-add input { flex: 1; min-width: 0; min-height: 48px; font-size: 16px; }
+.gr-add .gr-btn { width: auto; margin-top: 0; padding: 0 20px; }
+#friendsForm { margin-top: 12px; }
+.gr-person { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e3e8e8; }
+.gr-person > div:first-child { min-width: 0; }
+.gr-person b, .gr-person span { display: block; overflow-wrap: anywhere; }
+.gr-person b { font-size: 16px; font-weight: 600; }
+.gr-person span { font-size: 13px; color: #52707a; }
+.gr-acts { display: flex; flex-shrink: 0; gap: 6px; }
+.gr-acts .gr-btn { width: auto; min-height: 44px; margin: 0; padding: 0 14px; font-size: 14px; }
+.gr-share { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 14px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.gr-share input { width: 22px; height: 22px; accent-color: #1f7a6c; }
+.rc-sheet .gr-small { font-size: 13px; }
+.gr-card details { margin-top: 8px; font-size: 14px; color: #52707a; }
+.gr-card summary { padding: 6px 0; font-weight: 600; cursor: pointer; }
+.gr-card ul { margin: 0; padding: 0; list-style: none; line-height: 1.7; }

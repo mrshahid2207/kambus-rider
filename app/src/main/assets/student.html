@@ -2823,6 +2823,24 @@
                 <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
+            <!-- Friends -->
+            <button id="drawerFriends" type="button" onclick="closeStudentMenuDrawer(); window.KambusFriends.open();" class="drawer-menu-item">
+                <div class="drawer-item-icon">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
+                </div>
+                <span class="drawer-item-label">Friends</span>
+                <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+
+            <!-- Group requests -->
+            <button id="drawerGroupRequests" type="button" onclick="closeStudentMenuDrawer(); window.KambusGroupRequests.open();" class="drawer-menu-item">
+                <div class="drawer-item-icon">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <span class="drawer-item-label">Group requests</span>
+                <span class="drawer-item-arrow"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+
             <!-- Driver Polls -->
             <button type="button" onclick="closeStudentMenuDrawer(); openDriverPollsModal();" class="drawer-menu-item">
                 <div class="drawer-item-icon">
@@ -3019,6 +3037,8 @@
 <script src="notification-center.js"></script>
 <script src="temporary-stop.js"></script>
 <script src="route-change.js"></script>
+<script src="friends.js"></script>
+<script src="group-requests.js"></script>
 <script src="student.js"></script>
 <script src="stop-selector.js"></script>
 
@@ -3876,6 +3896,9 @@
         }
 
         const layers = [
+            ["routeChangeModal", () => document.getElementById("routeChangeModal").classList.add("hidden")],
+            ["friendsModal", () => window.KambusFriends.close()],
+            ["groupRequestsModal", () => window.KambusGroupRequests.close()],
             ["stopSelectorFullscreenMap", () => window.StopSelector?.closeFullscreenMap()],
             ["stopSelectorModal", () => window.StopSelector?.close()],
             ["logoutConfirmModal", () => closeLogoutConfirmModal()],
