@@ -125,6 +125,8 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 #navyHero.is-off .hero-foot { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .12); }
 #navyHero.is-off .hero-foot { flex-direction: column; align-items: stretch; gap: 6px; }
 #navyHero.is-off .hero-stop { order: -1; max-width: none; text-align: left; }
+#navyHero.is-off .hero-stop-name[data-trip="morning"]::before { content: "Morning stop: "; }
+#navyHero.is-off .hero-stop-name[data-trip="evening"]::before { content: "Evening stop: "; }
 #navyHero.is-off .hero-stop-name::before { content: "Your stop: "; font-weight: 400; color: #c9dadd; }
 #navyHero.is-off #myStopEta { color: #c9dadd; font-weight: 400; max-width: none; white-space: normal; }
 #navyHero.is-unassigned #viewStopOnMap, #navyHero.is-unassigned .hero-foot { display: none; }
