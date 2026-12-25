@@ -6105,3 +6105,63 @@ window.submitPermanentStopChange = async function(event) {
 // back, fill the slot's markup in student.html (or here) and remove "hidden".
 
 
+// ========================================================================
+// SOS PANIC BUTTON
+// ========================================================================
+
+let _sosCooldown = false;
+function _sosMsg(msg) { typeof showToast === "function" ? showToast("info", "SOS", msg) : alert(msg); }
+
+async function triggerSOS() {
+    if (_sosCooldown) {
+        _sosMsg("SOS already sent. Please wait before sending again.");
+        return;
+    }
+    if (!confirm("Are you sure you want to send an SOS emergency alert? This will notify your college admin and your parents.")) {
+        return;
+    }
+    const token = getToken();
+    if (!token) { _sosMsg("Please log in first"); return; }
+
+    const payload = { message: "" };
+    if (navigator.geolocation) {
+        try {
+            const pos = await new Promise((resolve, reject) =>
+                navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 })
+            );
+            payload.latitude = pos.coords.latitude;
+            payload.longitude = pos.coords.longitude;
+        } catch (_) {}
+    }
+
+    const msg = prompt("Optional: describe your emergency (or leave blank)");
+    if (msg === null) return;
+    payload.message = msg || "";
+
+    try {
+        const resp = await fetch(`${API_BASE}/student/sos`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`,
+            },
+            body: JSON.stringify(payload),
+        });
+        if (resp.status === 429) {
+            _sosMsg("SOS already sent recently. Please wait.");
+            return;
+        }
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.detail || "Failed to send SOS");
+        }
+        _sosMsg("SOS alert sent! Admin and your parents have been notified.");
+        _sosCooldown = true;
+        setTimeout(() => { _sosCooldown = false; }, 60000);
+    } catch (err) {
+        _sosMsg(err.message || "Failed to send SOS");
+    }
+}
+window.triggerSOS = triggerSOS;
+
+
