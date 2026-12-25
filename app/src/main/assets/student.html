@@ -2109,6 +2109,12 @@
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/></svg>
             <span class="truncate font-semibold">SOS</span>
         </button>
+
+        <!-- 6. My Fees -->
+        <button type="button" onclick="loadMyFees()" class="action-btn" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;border:none">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/></svg>
+            <span class="truncate font-semibold">My Fees</span>
+        </button>
     </div>
 
 
@@ -2116,6 +2122,17 @@
 </footer>
 
 <!-- MISSED BUS MODAL -->
+<!-- MY FEES MODAL -->
+<div id="myFeesModal" class="kambus-modal-backdrop hidden">
+    <div class="kambus-modal" style="max-height:80vh;overflow-y:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h3 style="font-size:16px;font-weight:700;color:#1e3a5f">My Bus Fees</h3>
+            <button onclick="document.getElementById('myFeesModal').classList.add('hidden')" style="background:none;border:none;font-size:20px;cursor:pointer">&times;</button>
+        </div>
+        <div id="myFeesList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+</div>
+
 <div id="missedBusModal" class="kambus-modal-backdrop hidden">
     <div class="kx-sheet">
         <div class="kx-head">
