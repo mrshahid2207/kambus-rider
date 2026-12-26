@@ -6174,3 +6174,29 @@ function loadMyFees() {
     return window.KambusFees.open("/student/my-fees", { token: getToken(), base: API_BASE });
 }
 window.loadMyFees = loadMyFees;
+
+
+// ---------------------------------------------------------------------------
+// A TAPPED NOTIFICATION OPENS ITS SCREEN (notification-center.js)
+// ---------------------------------------------------------------------------
+
+// These are about the bus, which the first screen shows.
+const HOME_NOTIFICATIONS = new Set([
+    "trip_started", "trip_ended", "bus_approaching", "bus_changed", "stop_changed", "route_change", "alternative_bus_allotted",
+    "delay_alert", "detour_alert", "bus_breakdown", "emergency_sos", "temporary_stop_removed", "permanent_stop_approved",
+    "wait_started", "wait_accepted", "wait_rejected", "wait_budget_exhausted",
+]);
+
+window.kambusOpenNotification = function (type) {
+    if (type === "fee_assigned" || type === "fee_payment") loadMyFees();
+    else if (type === "friends") window.KambusFriends.open();
+    else if (type === "group_request") window.KambusGroupRequests.open();
+    else if (type === "driver_complaint_poll") openDriverPollsModal();
+    else if (type === "permanent_stop_rejected") window.openPermanentStopModal();
+    else if (HOME_NOTIFICATIONS.has(type)) {
+        for (let i = 0; i < 5 && window.kambusHandleBack?.(); i += 1);  // whatever lies over the first screen
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        loadStudentBus(true);
+    } else return false;
+    return true;
+};

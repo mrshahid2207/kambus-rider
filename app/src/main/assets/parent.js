@@ -1084,6 +1084,11 @@
                     }
                 });
             }
+            // A tapped notification may have chosen the child.
+            if (filterSelect) {
+                filterSelect.value = historyFilterChildId;
+                if (filterSelect.selectedIndex < 0) filterSelect.value = historyFilterChildId = "all";
+            }
 
             renderTripHistory();
 
@@ -1377,6 +1382,34 @@
             }
         }
     }
+
+    // A tapped notification opens its screen (notification-center.js).
+    const LIVE_NOTIFICATIONS = ["eta_approaching", "delay_alert", "route_change", "sos_alert"];
+
+    async function openNotification(type, payload) {
+        const isFee = type === "fee_assigned" || type === "fee_payment";
+        const isScan = type === "scan_boarding" || type === "scan_drop";
+        if (!isFee && !isScan && !LIVE_NOTIFICATIONS.includes(type)) return false;
+
+        if (!linkedChildren.length) await fetchMyChildren();  // the app was opened by this tap
+        const studentId = Number(payload.student_id);
+        let index = linkedChildren.findIndex(child => studentId ? Number(child.id) === studentId
+            : payload.bus_id && Number(child.bus_id) === Number(payload.bus_id));
+        if (!studentId && index < 0 && linkedChildren.length === 1) index = 0;
+
+        window.KambusFees?.close();
+        if (isScan) {
+            historyFilterChildId = index < 0 ? "all" : String(linkedChildren[index].id);
+            switchTab("history");
+            return true;
+        }
+        switchTab("live");
+        if (index < 0) return true;
+        if (isFee) openFees(index);
+        else setTimeout(() => focusChildOnMap(index), 150);  // after switchTab has fitted the map
+        return true;
+    }
+    window.kambusOpenNotification = openNotification;
 
     window.parentApp = {
         initApp: initApp,
