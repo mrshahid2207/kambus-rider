@@ -448,3 +448,9 @@ input, textarea, .pd-kv, .pd-who b, .pd-facts b, .pd-ev time, .copyable, .select
 .pd-delay{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#fdf0d9;color:#7a4a06;font-size:14px;font-weight:600}
 .pd-delay.is-heavy{background:#fbe3e1;color:#8f2a23}
 .pd-delay svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+
+/* A child's bus fees: a sheet from the bottom, as on the student page */
+@media (max-width: 640px) {
+    #myFeesModal { align-items: flex-end; padding: 0; }
+    #myFeesModal .kx-sheet { max-width: none; padding-bottom: env(safe-area-inset-bottom); }
+}

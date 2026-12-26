@@ -114,6 +114,21 @@
     </section>
 </main>
 
+<!-- A CHILD'S BUS FEES (fees.js) -->
+<div id="myFeesModal" class="kambus-modal-backdrop hidden">
+    <div class="kx-sheet">
+        <div class="kx-head">
+            <div class="kx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></div>
+            <div class="kx-head-text">
+                <h3 id="myFeesTitle" class="kx-title">Bus fees</h3>
+                <p class="kx-sub">Dues, payments and receipts</p>
+            </div>
+            <button type="button" onclick="window.KambusFees.close()" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div id="myFeesList" class="kx-body"></div>
+    </div>
+</div>
+
 <footer class="pd-foot"><span>KAMBUS School Transport</span> <span id="footerCampusText"></span></footer>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -126,6 +141,7 @@
 <script src="temporary-stop.js"></script>
 <script src="stop-selector.js"></script>
 <script src="route-change.js"></script>
+<script src="fees.js"></script>
 <script src="parent.js"></script>
 </body>
 </html>

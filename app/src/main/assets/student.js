@@ -6170,49 +6170,7 @@ window.triggerSOS = triggerSOS;
 // MY FEES
 // ---------------------------------------------------------------------------
 
-async function loadMyFees() {
-    const modal = document.getElementById("myFeesModal");
-    const list = document.getElementById("myFeesList");
-    if (!modal || !list) return;
-    modal.classList.remove("hidden");
-    list.innerHTML = '<p style="text-align:center;color:#888;padding:20px">Loading...</p>';
-    try {
-        const token = getToken();
-        if (!token) { list.innerHTML = '<p style="text-align:center;color:#888;padding:20px">Not logged in.</p>'; return; }
-        const resp = await fetch(`${API_BASE}/student/my-fees`, {
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
-        });
-        if (!resp.ok) throw new Error("Couldn’t load your fees. Please try again in a few minutes.");
-        const fees = await resp.json();
-        if (!fees.length) {
-            list.innerHTML = '<p style="text-align:center;color:#888;padding:20px">No fee records found.</p>';
-            return;
-        }
-        list.innerHTML = fees.map(f => {
-            const colors = { paid: "#059669", pending: "#d97706", partial: "#2563eb", overdue: "#dc2626", waived: "#6b7280" };
-            const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-            const late = (f.status === "pending" || f.status === "partial") && f.due_date && f.due_date < today;
-            const status = late ? "overdue" : f.status;
-            const c = colors[status] || "#6b7280";
-            const left = f.amount - (f.paid_amount || 0);
-            return `<div style="background:#f8fafc;border-radius:10px;padding:12px;border-left:4px solid ${c}">
-                <div style="display:flex;justify-content:space-between;align-items:start">
-                    <div>
-                        <p style="font-size:13px;font-weight:600;color:#1e3a5f">₹${(f.amount || 0).toLocaleString("en-IN")}</p>
-                        <p style="font-size:11px;color:#888">Due: ${f.due_date || "-"}</p>
-                        ${f.receipt_number ? `<p style="font-size:10px;color:#888">Receipt: ${escapeHtml(f.receipt_number)}</p>` : ""}
-                    </div>
-                    <div style="text-align:right">
-                        <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:${c}">${escapeHtml(status)}</span>
-                        ${f.paid_amount > 0 ? `<p style="font-size:10px;color:#059669">Paid: ₹${f.paid_amount.toLocaleString("en-IN")}</p>` : ""}
-                        ${f.status === "partial" ? `<p style="font-size:10px;color:#d97706">Left: ₹${left.toLocaleString("en-IN")}</p>` : ""}
-                        ${f.payment_mode ? `<p style="font-size:10px;color:#888">${escapeHtml(f.payment_mode)}</p>` : ""}
-                    </div>
-                </div>
-            </div>`;
-        }).join("");
-    } catch (err) {
-        list.innerHTML = `<p style="text-align:center;color:#dc2626;padding:20px">${escapeHtml(err instanceof TypeError ? "Couldn’t reach KAMBUS. Check your internet and try again." : err.message)}</p>`;
-    }
+function loadMyFees() {
+    return window.KambusFees.open("/student/my-fees", { token: getToken(), base: API_BASE });
 }
 window.loadMyFees = loadMyFees;

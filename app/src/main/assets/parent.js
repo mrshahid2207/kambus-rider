@@ -859,6 +859,7 @@
                 <div class="pd-acts" onclick="event.stopPropagation()">
                     <button type="button" class="pd-btn ${isOff ? 'warn' : ''}" onclick="window.parentApp?.toggleNotTravelling?.(${index})">${isOff ? "Resume Travelling" : "Not travelling"}</button>
                     <button type="button" class="pd-btn pri" onclick="window.parentApp?.openTemporaryStop?.(${index})">Stop Change</button>
+                    <button type="button" class="pd-btn" style="grid-column:1/-1" onclick="window.parentApp?.openFees?.(${index})">Bus fees</button>
                 </div>
             </article>`;
         }).join("");
@@ -1336,6 +1337,13 @@
         if (child) window.KambusRouteChange.open({ studentId: child.student_id || child.id, onSaved: () => fetchMyChildren() });
     }
 
+    function openFees(index) {
+        const child = linkedChildren[index];
+        if (!child) return;
+        document.getElementById("myFeesTitle").textContent = `Bus fees of ${child.name || "your child"}`;
+        window.KambusFees.open(`/parent/child-fees/${encodeURIComponent(child.student_id || child.id)}`, { token: getToken(), base: API_BASE });
+    }
+
     async function openTemporaryStop(index) {
         const child = linkedChildren[index];
         if (!child) return;
@@ -1383,6 +1391,7 @@
         toggleNotTravelling: toggleNotTravelling,
         openTemporaryStop: openTemporaryStop,
         openRouteChange: openRouteChange,
+        openFees: openFees,
         logout: logout
     };
 
