@@ -7,7 +7,17 @@
     const rupees = amount => "₹" + Number(amount || 0).toLocaleString("en-IN");
     const note = (text, color = "#6b7280") => `<p style="text-align:center;color:${color};padding:20px">${escapeHtml(text)}</p>`;
 
-    function card(fee, today) {
+    // Opens in the phone's browser, where it can be printed, saved as PDF or shared.
+    function receipt(payment, base) {
+        const returned = payment.refunded_amount > 0 ? ` · ${rupees(payment.refunded_amount)} returned` : "";
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0">
+            <p style="font-size:12px;color:#1e3a5f;min-width:0;overflow-wrap:anywhere"><b>${rupees(payment.amount)}</b>${payment.mode ? ` · ${escapeHtml(payment.mode)}` : ""}${returned}<br><span style="font-size:11px;color:#6b7280">${escapeHtml(payment.receipt_number)}${payment.is_test ? " · TEST" : ""}</span></p>
+            <a href="${escapeHtml(base + payment.receipt_path)}" style="flex-shrink:0;font-size:12px;font-weight:600;color:#fff;background:#1e3a5f;border-radius:8px;padding:8px 12px;text-decoration:none">Open receipt</a>
+        </div>`;
+    }
+
+    function card(fee, today, base = "") {
+        const payments = fee.payments || [];
         const late = (fee.status === "pending" || fee.status === "partial") && fee.due_date && fee.due_date < today;
         const status = late ? "overdue" : fee.status;
         const color = COLORS[status] || COLORS.waived;
@@ -18,15 +28,16 @@
                     <p style="font-size:14px;font-weight:600;color:#1e3a5f">${rupees(fee.amount)}</p>
                     ${fee.plan_name ? small(fee.plan_name) : ""}
                     ${small(`Due: ${fee.due_date || "-"}`)}
-                    ${fee.receipt_number ? small(`Receipt: ${fee.receipt_number}`) : ""}
+                    ${fee.receipt_number && !payments.length ? small(`Receipt: ${fee.receipt_number}`) : ""}
                 </div>
                 <div style="text-align:right;flex-shrink:0">
                     <span style="font-size:11px;font-weight:700;text-transform:uppercase;color:${color}">${escapeHtml(status)}</span>
                     ${fee.paid_amount > 0 ? small(`Paid: ${rupees(fee.paid_amount)}`, "#059669") : ""}
                     ${fee.status === "partial" ? small(`Left: ${rupees(fee.amount - fee.paid_amount)}`, "#b45309") : ""}
-                    ${fee.payment_mode ? small(fee.payment_mode) : ""}
+                    ${fee.payment_mode && !payments.length ? small(fee.payment_mode) : ""}
                 </div>
             </div>
+            ${payments.map(payment => receipt(payment, base)).join("")}
         </div>`;
     }
 
@@ -48,7 +59,7 @@
             const fees = await response.json();
             const now = new Date();
             const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-            html = fees.length ? fees.map(fee => card(fee, today)).join("") : note("No bus fees yet.");
+            html = fees.length ? fees.map(fee => card(fee, today, base)).join("") : note("No bus fees yet.");
         } catch (error) {
             html = note(error instanceof TypeError ? "Couldn’t reach KAMBUS. Check your internet and try again." : error.message, "#dc2626");
         }
