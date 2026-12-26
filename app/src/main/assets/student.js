@@ -6110,35 +6110,36 @@ window.submitPermanentStopChange = async function(event) {
 // ========================================================================
 
 let _sosCooldown = false;
-function _sosMsg(msg) { typeof showToast === "function" ? showToast("info", "SOS", msg) : alert(msg); }
+let _sosSending = false;
+function _sosMsg(msg) { alert(msg); }
 
 async function triggerSOS() {
+    if (_sosSending) return;
     if (_sosCooldown) {
-        _sosMsg("SOS already sent. Please wait before sending again.");
-        return;
-    }
-    if (!confirm("Are you sure you want to send an SOS emergency alert? This will notify your college admin and your parents.")) {
+        _sosMsg("SOS already sent. Please wait a minute before sending again.");
         return;
     }
     const token = getToken();
     if (!token) { _sosMsg("Please log in first"); return; }
 
-    const payload = { message: "" };
-    if (navigator.geolocation) {
-        try {
-            const pos = await new Promise((resolve, reject) =>
-                navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 })
-            );
-            payload.latitude = pos.coords.latitude;
-            payload.longitude = pos.coords.longitude;
-        } catch (_) {}
-    }
-
-    const msg = prompt("Optional: describe your emergency (or leave blank)");
-    if (msg === null) return;
-    payload.message = msg || "";
-
+    _sosSending = true;
     try {
+        // kambus-ui.js replaces confirm() with a dialog that returns a Promise.
+        const confirmed = await confirm("Send an SOS emergency alert? Your college admin and your parents will be told.");
+        if (!confirmed) return;
+
+        // One tap is enough in an emergency: no more questions after this.
+        const payload = { message: "" };
+        if (navigator.geolocation) {
+            try {
+                const pos = await new Promise((resolve, reject) =>
+                    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000, maximumAge: 60000, enableHighAccuracy: true })
+                );
+                payload.latitude = pos.coords.latitude;
+                payload.longitude = pos.coords.longitude;
+            } catch (_) {}
+        }
+
         const resp = await fetch(`${API_BASE}/student/sos`, {
             method: "POST",
             headers: {
@@ -6148,18 +6149,18 @@ async function triggerSOS() {
             body: JSON.stringify(payload),
         });
         if (resp.status === 429) {
-            _sosMsg("SOS already sent recently. Please wait.");
+            _sosMsg("SOS already sent recently. Your admin and parents have been told.");
             return;
         }
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            throw new Error(err.detail || "Failed to send SOS");
-        }
-        _sosMsg("SOS alert sent! Admin and your parents have been notified.");
+        if (!resp.ok) throw new Error(`SOS failed with status ${resp.status}`);
         _sosCooldown = true;
         setTimeout(() => { _sosCooldown = false; }, 60000);
+        _sosMsg("SOS alert sent! Your college admin and your parents have been told.");
     } catch (err) {
-        _sosMsg(err.message || "Failed to send SOS");
+        console.error("[SOS]", err);
+        _sosMsg("Your SOS was NOT sent. Check your internet and try again, or call your college or 112 now.");
+    } finally {
+        _sosSending = false;
     }
 }
 window.triggerSOS = triggerSOS;
@@ -6181,7 +6182,7 @@ async function loadMyFees() {
         const resp = await fetch(`${API_BASE}/student/my-fees`, {
             headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
         });
-        if (!resp.ok) throw new Error("Failed to load fees");
+        if (!resp.ok) throw new Error("Couldn’t load your fees. Please try again in a few minutes.");
         const fees = await resp.json();
         if (!fees.length) {
             list.innerHTML = '<p style="text-align:center;color:#888;padding:20px">No fee records found.</p>';
@@ -6189,24 +6190,29 @@ async function loadMyFees() {
         }
         list.innerHTML = fees.map(f => {
             const colors = { paid: "#059669", pending: "#d97706", partial: "#2563eb", overdue: "#dc2626", waived: "#6b7280" };
-            const c = colors[f.status] || "#6b7280";
+            const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+            const late = (f.status === "pending" || f.status === "partial") && f.due_date && f.due_date < today;
+            const status = late ? "overdue" : f.status;
+            const c = colors[status] || "#6b7280";
+            const left = f.amount - (f.paid_amount || 0);
             return `<div style="background:#f8fafc;border-radius:10px;padding:12px;border-left:4px solid ${c}">
                 <div style="display:flex;justify-content:space-between;align-items:start">
                     <div>
                         <p style="font-size:13px;font-weight:600;color:#1e3a5f">₹${(f.amount || 0).toLocaleString("en-IN")}</p>
                         <p style="font-size:11px;color:#888">Due: ${f.due_date || "-"}</p>
-                        ${f.receipt_number ? `<p style="font-size:10px;color:#888">Receipt: ${f.receipt_number}</p>` : ""}
+                        ${f.receipt_number ? `<p style="font-size:10px;color:#888">Receipt: ${escapeHtml(f.receipt_number)}</p>` : ""}
                     </div>
                     <div style="text-align:right">
-                        <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:${c}">${f.status}</span>
+                        <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:${c}">${escapeHtml(status)}</span>
                         ${f.paid_amount > 0 ? `<p style="font-size:10px;color:#059669">Paid: ₹${f.paid_amount.toLocaleString("en-IN")}</p>` : ""}
-                        ${f.payment_mode ? `<p style="font-size:10px;color:#888">${f.payment_mode}</p>` : ""}
+                        ${f.status === "partial" ? `<p style="font-size:10px;color:#d97706">Left: ₹${left.toLocaleString("en-IN")}</p>` : ""}
+                        ${f.payment_mode ? `<p style="font-size:10px;color:#888">${escapeHtml(f.payment_mode)}</p>` : ""}
                     </div>
                 </div>
             </div>`;
         }).join("");
     } catch (err) {
-        list.innerHTML = `<p style="text-align:center;color:#dc2626;padding:20px">${err.message}</p>`;
+        list.innerHTML = `<p style="text-align:center;color:#dc2626;padding:20px">${escapeHtml(err instanceof TypeError ? "Couldn’t reach KAMBUS. Check your internet and try again." : err.message)}</p>`;
     }
 }
 window.loadMyFees = loadMyFees;
