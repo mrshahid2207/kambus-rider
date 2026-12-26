@@ -6177,7 +6177,7 @@ async function loadMyFees() {
     list.innerHTML = '<p style="text-align:center;color:#888;padding:20px">Loading...</p>';
     try {
         const token = localStorage.getItem("authToken");
-        const resp = await fetch(`${window.API_BASE_URL}/student/my-fees`, {
+        const resp = await fetch(`${API_BASE}/student/my-fees`, {
             headers: { Authorization: `Bearer ${token}` }
         });
         if (!resp.ok) throw new Error("Failed to load fees");
