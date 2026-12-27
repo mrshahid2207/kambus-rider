@@ -353,6 +353,7 @@
             "kambus_role",
             "kambus_user_id",
             "kambus_parent_device_token",
+            "kambus_office_phone",
             "role",
             "user_id"
         ];
@@ -1270,6 +1271,7 @@
                 const data = await res.json();
                 window.parentCampusEntitlements = data;
                 window.campusEntitlements = data;
+                window.KambusUI?.setOfficeNumber(data.office_phone);
             }
         } catch (e) {
             console.warn("Could not load parent entitlements:", e);

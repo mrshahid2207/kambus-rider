@@ -149,6 +149,8 @@ main.flex-1.min-h-0.relative { min-height: calc(max(var(--safe-top, 0px), 38px) 
 #moreModal .kx-option { min-height: 64px; }
 #moreModal .kx-option > .truncate { flex: 1; font-size: 16px; font-weight: 600; text-align: left; color: #173541; }
 #moreModal .kx-option[data-plan-locked] .kx-chevron { display: none; }
+#moreModal .kx-option .more-note { flex: none; font-size: 14px; color: #46606a; }
+[data-office-call].hidden { display: none; }
 
 /* Menu drawer */
 #studentMenuPanel .drawer-header {

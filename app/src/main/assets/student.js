@@ -97,6 +97,7 @@ async function executeStudentLogout(options = {}) {
         "kambus_user_id",
         "kambus_student_dashboard",
         "kambus_campus_entitlements",
+        "kambus_office_phone",
         "kambus_student_profile",
         "kambus_dismissed_alerts",
         "kambus_dismissed_polls",
@@ -4588,6 +4589,7 @@ async function loadCampusEntitlements() {
                 localStorage.setItem("kambus_campus_entitlements", JSON.stringify(campusEntitlements));
             } catch (err) {}
             applyStudentFeatureGating();
+            window.KambusUI?.setOfficeNumber(campusEntitlements.office_phone);
             // The first load skips this until the plan is known.
             if (!hadStopChange && hasEntitlement("temporary_stop_change")) window.loadTemporaryStopChange?.();
         }
