@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="kambus-utilities.css">
     <script src="kambus-auth.js"></script>
     <script src="kambus-ui.js"></script>
+    <script src="kambus-button.js"></script>
     <style>
         :root {
             --navy: #173541;
@@ -1591,7 +1592,7 @@
                 } else {
                     window.location.href = currentRole === "parent" ? "parent.html" : "student.html";
                 }
-            }, 150);
+            }, 800);  // long enough to see the check mark
 
         } catch (error) {
             let displayMsg = error.message;
@@ -1810,7 +1811,7 @@
 
             setVerifyMessage("ok", "Email verified. Signing you in...");
             notifyUser("ok", "Email Verified", "Welcome to KAMBUS.");
-            setTimeout(() => { window.location.href = "student.html"; }, 400);
+            setTimeout(() => { window.location.href = "student.html"; }, 800);
         } catch (err) {
             const offline = err && err.name === "TypeError";
             setVerifyMessage("error", offline ? "Please check your internet connection and try again." : err.message);
