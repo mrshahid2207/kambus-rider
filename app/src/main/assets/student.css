@@ -34,6 +34,13 @@
 main.flex-1.min-h-0.relative, #map { border-radius: 0 !important; }
 /* Leaflet layers use high z-indexes; keep them under the panels and buttons */
 main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index: 0; }
+/* The map always keeps room for SOS below the top buttons. A warning takes its own space
+   above the map, so it never covers SOS. If that gets tight, the arrival panel scrolls. */
+main.flex-1.min-h-0.relative { min-height: calc(max(var(--safe-top, 0px), 38px) + 157px); }
+.alert-stack:has(> .kx-alert:not(.hidden)) { position: relative; inset: auto; flex: none; margin: calc(max(var(--safe-top, 0px), 38px) + 58px) 12px 0; }
+.alert-stack:has(> .kx-alert:not(.hidden)) ~ main.flex-1.min-h-0.relative { min-height: 128px; }
+#navyHero { flex: 0 1 auto; min-height: 0; overflow-y: auto !important; }
+#actionFooter { flex: none; }
 #recenterMapButton { width: 46px; height: 46px; bottom: 42px; right: 14px; border: 0 !important; box-shadow: var(--lift) !important; }
 #map .leaflet-top.leaflet-left { top: auto; left: auto; right: 14px; bottom: 98px; }
 #map .leaflet-top.leaflet-left .leaflet-control { margin: 8px 0 0; float: none; }
@@ -46,23 +53,25 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 /* Arrival panel */
 #navyHero {
   position: relative; z-index: 41;
-  margin: 0 !important; padding: 18px 20px 42px !important;
+  margin: 0 !important; padding: 16px 20px 40px !important;
   border-radius: 26px 26px 0 0 !important;
 }
 .hero-in, #actionFooter > * { width: 100%; max-width: 640px; margin-left: auto !important; margin-right: auto !important; }
 .hero-top, .hero-eta, .hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.hero-route { margin: 0; min-width: 0; font-size: 14px; font-weight: 600; color: #dbe7e9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hero-eta { align-items: flex-end; margin-top: 12px; }
-.hero-label { font-size: 13px; color: #a9c5cb; }
-#etaValue { font-size: 46px !important; line-height: 1.05 !important; letter-spacing: -.035em !important; margin-top: 0 !important; }
+.hero-route { margin: 0; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: #dbe7e9; overflow-wrap: anywhere; }
+.hero-top { min-height: 28px; }
+.hero-eta { margin-top: 2px; }
+.hero-label { display: block; margin-top: 6px; font-size: 13px; color: #a9c5cb; }
+.hero-label:empty { display: none; }
+#etaValue { font-size: 42px !important; line-height: 1.05 !important; letter-spacing: -.035em !important; margin-top: 0 !important; }
 #etaValue.is-text { font-size: 21px !important; line-height: 1.25 !important; letter-spacing: -.01em !important; padding: 4px 0; }
-.hero-link { min-height: 44px; padding: 0 16px 0 13px; border: 0; background: rgba(255, 255, 255, .12); font-size: 14px; margin-bottom: 3px; cursor: pointer; }
-.hero-link svg { width: 17px; height: 17px; }
+/* The stop name is a button: a tap shows the stop on the map */
+#viewStopOnMap { max-width: 100%; min-height: 44px; margin: -11px 0; padding: 11px 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
 .hero-foot { align-items: flex-start; font-size: 13px; line-height: 1.35; }
 .hero-foot > * { flex: 1 1 0; min-width: 0; }
 .hero-status { color: #8fded5; font-weight: 600; }
 .hero-stop { border: 0; padding: 0; text-align: right; }
-.hero-stop-name { font-size: 14px; font-weight: 600; color: #fff; }
+.hero-stop-name { font-size: 15px; font-weight: 600; color: #fff; }
 .hero-dist { color: #a9c5cb; margin-top: 1px; }
 .eta-pill { padding: 6px 11px; border: 0 !important; }
 .eta-pill-label { text-transform: none; letter-spacing: 0; font-weight: 600; }
@@ -72,7 +81,7 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 #actionFooter {
   position: relative; z-index: 42; margin-top: -24px !important;
   padding: 16px 18px calc(18px + var(--safe-bottom, 0px)) !important;
-  border: 0 !important; border-radius: 26px 26px 0 0; gap: 16px;
+  border: 0 !important; border-radius: 26px 26px 0 0; gap: 14px;
 }
 #driverRow > div:first-child > div:first-child { width: 46px; height: 46px; background: var(--pop-soft); }
 #driverRow > div:first-child > div:first-child svg { color: var(--pop-deep); width: 23px; height: 23px; }
@@ -82,11 +91,12 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 #driverPhoneLink:hover { background: #d5ece9 !important; }
 #driverComplaintButton { width: 46px !important; height: 46px !important; border-radius: 50% !important; background: #f3f6f6 !important; }
 #driverComplaintButton svg { width: 20px; height: 20px; }
-#actionGrid { gap: 6px; }
-#actionGrid > .action-btn { border: 0 !important; background: transparent !important; min-height: 88px !important; padding: 0 2px !important; gap: 8px !important; }
+#actionGrid { gap: 8px; }
+#waitIcon { width: 100%; }
+#actionGrid > .action-btn { border: 0 !important; background: transparent !important; min-height: 84px !important; padding: 0 !important; gap: 7px !important; font-size: 13px !important; line-height: 1.2 !important; }
 #actionGrid > .action-btn:hover:not(:disabled), #actionGrid > .action-btn:disabled { background: transparent !important; }
 #actionGrid > .action-btn svg {
-  width: 54px; height: 54px; padding: 15px; border-radius: 19px; background: #f0f5f5; color: #173541 !important;
+  width: 100%; height: 52px; padding: 14px; border-radius: 19px; background: #f0f5f5; color: #173541 !important;
   transition: background-color .15s ease;
 }
 #actionGrid > .action-btn:active:not(:disabled) svg { background: var(--pop-soft); }
@@ -101,21 +111,46 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
   content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%;
   background: #e3ebec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23173541' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / 13px no-repeat;
 }
-#actionGrid > .action-btn[data-plan-locked]::after { position: absolute; top: -4px; left: calc(50% + 10px); box-shadow: 0 0 0 2px #fff; }
+#actionGrid > .action-btn[data-plan-locked]::after { position: absolute; top: -4px; right: -3px; box-shadow: 0 0 0 2px #fff; }
 .drawer-menu-item[data-plan-locked] .drawer-item-arrow { display: none; }
 #missedBusStatus { border: 0; background: var(--ok-bg, #e4f2eb); font-size: 13px; font-weight: 600; }
+
+/* Below a warning the map is too low for the zoom buttons (two fingers still zoom) */
+.alert-stack:has(> .kx-alert:not(.hidden)) ~ main #map { min-height: 0; }
+.alert-stack:has(> .kx-alert:not(.hidden)) ~ main #map .leaflet-control-zoom { display: none; }
 
 /* Short phones: keep at least a third of the screen for the map */
 @media (max-height: 700px) {
   #navyHero { padding-top: 14px !important; }
   .hero-eta { margin-top: 4px; }
   #etaValue { font-size: 36px !important; }
+  #etaValue.is-text { font-size: 21px !important; }
   .journey { margin-top: 6px; margin-bottom: 4px; }
   #actionFooter { gap: 10px; padding-top: 12px !important; }
-  #actionGrid > .action-btn svg { width: 46px; height: 46px; padding: 12px; border-radius: 16px; }
+  #actionGrid > .action-btn svg { height: 46px; padding: 12px; border-radius: 16px; }
   #actionGrid > .action-btn { min-height: 78px !important; }
   #map .leaflet-control-zoom { display: none; }
+  .alert-stack .kx-alert { padding: 10px 12px; }
+  .alert-stack .kx-alert--sos .kx-alert-icon { display: none; }
+  .alert-stack .kx-alert--sos .kx-alert-body { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; }
+  .alert-stack .kx-alert-call { grid-area: 1 / 2 / 3 / 3; margin: 0; }
 }
+
+/* SOS floats on the map, away from the everyday buttons */
+#btnSOS {
+  position: absolute; z-index: 400; left: 14px; bottom: 42px;
+  display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px 0 16px;
+  border: 0; border-radius: 26px; background: #c62828; color: #fff; font-size: 17px; font-weight: 700;
+  box-shadow: 0 6px 18px rgba(140, 20, 20, .35); cursor: pointer;
+}
+#btnSOS svg { width: 22px; height: 22px; }
+
+/* More: the things a student needs now and then */
+#moreModal .kx-option { min-height: 64px; }
+#moreModal .kx-option > .truncate { flex: 1; font-size: 16px; font-weight: 600; text-align: left; color: #173541; }
+#moreModal .kx-option[data-plan-locked] .kx-chevron { display: none; }
+#moreModal .kx-option .more-note { flex: none; font-size: 14px; color: #46606a; }
+[data-office-call].hidden { display: none; }
 
 /* Menu drawer */
 #studentMenuPanel .drawer-header {
@@ -145,7 +180,7 @@ main.flex-1.min-h-0.relative { margin-bottom: -26px; isolation: isolate; z-index
 /* Which trips a temporary stop covers */
 .hero-temp { margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.35; }
 .hero-temp.hidden, .is-unassigned .hero-temp { display: none; }
-.hero-route { white-space: normal; overflow: visible; line-height: 1.35; display: block; width: 100%; min-height: 44px; border: 0; text-align: left; cursor: pointer; }
+.hero-temp.hero-route { display: block; width: 100%; min-height: 44px; border: 0; text-align: left; cursor: pointer; }
 .hero-route.must-choose { background: #f3c265; color: #173541; font-weight: 700; }
 
 /* Delay line under the arrival time */

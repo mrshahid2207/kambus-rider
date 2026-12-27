@@ -226,6 +226,10 @@ input, textarea, .pd-kv, .pd-who b, .pd-facts b, .pd-ev time, .copyable, .select
 #parentLoginError{padding:11px 13px;border-radius:12px;background:#FBE6E7;border:1px solid #F0C4C7;color:#B02A34;font-size:13.5px;margin-bottom:14px}
 .pd-submit{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--navy);color:#fff;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
 .pd-submit:hover{background:var(--navy-d)}
+.pd-office{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--navy);font-size:15px;font-weight:600;text-decoration:none}
+.pd-office b{margin-left:auto;font-weight:500;color:var(--muted);white-space:nowrap}
+.pd-office.hidden{display:none}
+.pd-submit + .pd-office{margin-top:12px}
 .pd-note{margin-top:18px;text-align:center;font-size:13px;color:var(--muted)}
 .pd-note a{color:var(--accent);font-weight:600}
 .pd-kv{background:#FAFAF8;border-radius:12px;padding:14px;margin:0 0 16px;display:grid;gap:8px;font-size:14px}
