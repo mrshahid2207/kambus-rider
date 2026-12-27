@@ -270,20 +270,6 @@
             white-space: normal;
         }
 
-        .hero-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            min-height: 36px;
-            padding: 0 12px;
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            border-radius: 9999px;
-            background: transparent;
-            color: #ffffff;
-            font-size: 12px;
-            font-weight: 600;
-            flex-shrink: 0;
-        }
         .hero-main {
             display: grid;
             grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
@@ -1993,6 +1979,12 @@
 <main class="flex-1 min-h-0 relative">
     <div id="map"></div>
 
+    <!-- SOS stands alone, so nobody presses it by mistake or has to look for it -->
+    <button id="btnSOS" type="button" onclick="triggerSOS()">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/></svg>
+        <span>SOS</span>
+    </button>
+
     <!-- Recenter Button with Clean SVG Crosshairs -->
     <button id="recenterMapButton" type="button" onclick="recenterMap()" aria-label="Recenter map" title="Center map">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -2018,13 +2010,9 @@
         </div>
         <div class="hero-eta">
             <div class="min-w-0">
-                <span id="etaHeroLabel" class="hero-label">Estimated arrival</span>
+                <span id="etaHeroLabel" class="hero-label"></span>
                 <div id="etaValue" class="tabular-nums truncate mt-0.5" aria-live="polite">-- min</div>
             </div>
-            <button id="viewStopOnMap" type="button" aria-label="Show my stop on the map" class="hero-link">
-                <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 21 3 13 21 11 13"/></svg>
-                <span>My stop</span>
-            </button>
         </div>
         <div id="journey" class="journey is-idle" aria-hidden="true">
             <span class="journey-bus"><svg><use href="icons.svg#icon-bus"/></svg></span>
@@ -2034,7 +2022,7 @@
             <div id="myStopEta" class="hero-status">Calculating…</div>
             <div class="hero-stop">
                 <span class="sr-only"><span id="myStopLabel">Pickup Stop</span></span>
-                <div id="myStopName" class="hero-stop-name"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></div>
+                <button id="viewStopOnMap" type="button" title="Show my stop on the map"><span id="myStopName" class="hero-stop-name"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></span></button>
                 <div id="myStopDistance" class="hero-dist"></div>
                 <div id="myStopRetryRow" class="hidden mt-1">
                     <button id="retryMyStop" type="button" class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-xs">Retry</button>
@@ -2098,28 +2086,40 @@
         </button>
         <p id="missedBusStatus" role="status" class="hidden"></p>
 
-        <!-- 4. Temporary Stop (Single text span to avoid student.js dual-line bug!) -->
-        <button id="btnTemporaryStop" type="button" onclick="openTemporaryStopModal()" class="action-btn">
-            <svg class="w-4 h-4 shrink-0 text-sky-600" aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg>
-            <span class="truncate">Stop Change</span>
-        </button>
-
-        <!-- 5. SOS Panic Button -->
-        <button id="btnSOS" type="button" onclick="triggerSOS()" class="action-btn" style="background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;border:none">
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/></svg>
-            <span class="truncate font-semibold">SOS</span>
-        </button>
-
-        <!-- 6. My Fees -->
-        <button type="button" onclick="loadMyFees()" class="action-btn" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;border:none">
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/></svg>
-            <span class="truncate font-semibold">My Fees</span>
+        <!-- 4. More -->
+        <button id="btnMore" type="button" onclick="document.getElementById('moreModal').classList.remove('hidden')" class="action-btn" aria-haspopup="dialog">
+            <svg fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
+            <span class="truncate">More</span>
         </button>
     </div>
 
 
     <p id="temporaryStopActionStatus" class="hidden"></p>
 </footer>
+
+<!-- MORE (temporary-stop.js writes the state into the first span of #btnTemporaryStop) -->
+<div id="moreModal" class="kambus-modal-backdrop hidden">
+    <div class="kx-sheet">
+        <div class="kx-head">
+            <div class="kx-head-text">
+                <h3 class="kx-title">More</h3>
+            </div>
+            <button type="button" onclick="document.getElementById('moreModal').classList.add('hidden')" class="kx-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="kx-body kx-list">
+            <button id="btnTemporaryStop" type="button" onclick="document.getElementById('moreModal').classList.add('hidden'); openTemporaryStopModal()" class="kx-option">
+                <i class="kx-option-icon"><svg aria-hidden="true"><use href="icons.svg#icon-map-pin"/></svg></i>
+                <span class="truncate">Stop Change</span>
+                <svg class="kx-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+            <button id="btnMyFees" type="button" onclick="document.getElementById('moreModal').classList.add('hidden'); loadMyFees()" class="kx-option">
+                <i class="kx-option-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3c6.7 0 6.7-10 0-10"/></svg></i>
+                <span class="truncate">My Fees</span>
+                <svg class="kx-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+        </div>
+    </div>
+</div>
 
 <!-- MY FEES MODAL -->
 <div id="myFeesModal" class="kambus-modal-backdrop hidden">
@@ -3921,6 +3921,7 @@
         }
 
         const layers = [
+            ["moreModal", () => document.getElementById("moreModal").classList.add("hidden")],
             ["routeChangeModal", () => document.getElementById("routeChangeModal").classList.add("hidden")],
             ["myFeesModal", () => document.getElementById("myFeesModal").classList.add("hidden")],
             ["friendsModal", () => window.KambusFriends.close()],
