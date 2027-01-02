@@ -825,8 +825,8 @@
                 <span id="btnSubmitText">Sign In</span>
             </button>
 
-            <!-- Student Registration Row -->
-            <p id="signupLinkRow" class="signup-row">
+            <!-- Student Registration Row: shown only when the server says that registration is open -->
+            <p id="signupLinkRow" class="signup-row" style="display: none;">
                 <span id="newStudentText">New student?</span>
                 <button type="button" onclick="openSignupModal()" class="register-link" id="registerHereBtn">Register here</button>
             </p>
@@ -1168,13 +1168,31 @@
         testJpg.src = "login-banner.jpg";
     }
 
+    // Until the server has answered, and when it cannot be reached, the link stays hidden.
+    let studentSignupOpen = false;
+
+    async function askIfSignupIsOpen() {
+        try {
+            const res = await fetch(`${API_BASE}/auth/campuses`);
+            const campuses = res.ok ? await res.json() : [];
+            studentSignupOpen = campuses.some(c => c.student_signup === true);
+            updateSignupRow();
+        } catch (_) {}
+    }
+
+    function updateSignupRow() {
+        const row = document.getElementById("signupLinkRow");
+        // Student signup is not allowed on school campuses
+        const campusType = (localStorage.getItem("kambus_campus_type") || "college").toLowerCase();
+        const show = studentSignupOpen && currentRole !== "parent" && campusType !== "school";
+        if (row) row.style.display = show ? "flex" : "none";
+    }
+
     function updateRoleFields() {
         const label = document.getElementById("identityLabel");
         const input = document.getElementById("username");
         const prefix = document.getElementById("phonePrefix");
         const hint = document.getElementById("identityHint");
-        const signupRow = document.getElementById("signupLinkRow");
-        const campusType = (localStorage.getItem("kambus_campus_type") || "college").toLowerCase();
 
         if (currentRole === "parent") {
             if (label) label.textContent = t("label_phone");
@@ -1189,7 +1207,6 @@
                 input.style.borderBottomLeftRadius = "0";
             }
             if (hint) hint.textContent = t("hint_phone");
-            if (signupRow) signupRow.style.display = "none";
         } else {
             if (label) label.textContent = t("label_roll");
             if (prefix) prefix.style.display = "none";
@@ -1203,12 +1220,8 @@
                 input.style.borderBottomLeftRadius = "11px";
             }
             if (hint) hint.textContent = t("hint_roll");
-
-            // Student signup is not allowed on school campuses
-            if (signupRow) {
-                signupRow.style.display = campusType === "school" ? "none" : "flex";
-            }
         }
+        updateSignupRow();
     }
 
     function setRole(role) {
@@ -1345,6 +1358,7 @@
         checkBannerPhoto();
         applyTranslations();
         setupKeyboardListener();
+        askIfSignupIsOpen();
 
         const isRemembered = localStorage.getItem("kambus_remember");
         const savedIdentifier = localStorage.getItem("kambus_saved_identifier");
