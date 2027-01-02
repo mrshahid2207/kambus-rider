@@ -1623,7 +1623,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         syncCachedStudentDashboard(data, null);
 
         // The backend resolves the full effective bus, driver and route together.
-        if (Number(assignedBusId) !== Number(data.bus_id) || studentAssignment?.allotment_id !== data.allotment_id) {
+        if (Number(assignedBusId) !== Number(data.bus_id) || (studentAssignment?.allotment_id ?? null) !== (data.allotment_id ?? null)) {
             clearStudentAssignmentTracking();
             // Clearing resets the throttle; this load still counts.
             lastStudentBusLoadAt = now;
@@ -2165,6 +2165,7 @@ async function startLiveTracking() {
         // the visibilitychange handler refreshes as soon as it is shown again.
         if (document.hidden) return;
         await loadStudentBus();
+        loadTravelStatus();
         // Driver alerts have their own 10 s timer (and arrive over the socket).
     }, 5000);
 }
@@ -2178,11 +2179,13 @@ function checkDriverComplaintPoll() {
 // LOAD TRAVEL STATUS
 // ========================================================================
 
+let travelStatusLoading = false;
+
+// Asks until the server has answered once; after that the status only changes here.
 async function loadTravelStatus() {
+    if (travelStatusKnown || travelStatusLoading) return;
     const token = getToken();
     const waitButton = document.getElementById("btnWaitRequest");
-
-    travelStatusKnown = false;
 
     if (waitButton) {
         waitButton.disabled = true;
@@ -2191,6 +2194,7 @@ async function loadTravelStatus() {
 
     if (!token) return;
 
+    travelStatusLoading = true;
     try {
         const response = await fetch(`${API_BASE}/student/travel-status`, {
             method: "GET",
@@ -2206,6 +2210,7 @@ async function loadTravelStatus() {
             console.error("[ERROR] Travel status error:", data);
             return;
         }
+        if (travelStatusKnown) return;  // the student has just changed it
 
         travelStatusKnown = true;
         studentTravellingToday = data.status !== "not_travelling";
@@ -2215,9 +2220,9 @@ async function loadTravelStatus() {
         updateTravelStatusUI(data);
     } catch (error) {
         console.error("[ERROR] Failed to load travel status from API:", error);
-        travelStatusKnown = false;
-        studentTravellingToday = false;
-        updateTravelStatusUI("not_travelling");
+    } finally {
+        travelStatusLoading = false;
+        if (!travelStatusKnown) updateWaitRequestButton();
     }
 }
 
@@ -2264,6 +2269,7 @@ function updateWaitRequestButton() {
 // ========================================================================
 
 function protectWaitRequestFunctions() {
+    const TRAVEL_STATUS_UNKNOWN = "Kambus has not loaded your status yet. Try again in a moment.";
     if (typeof window.openWaitModal === "function") {
         const originalOpenWaitModal = window.openWaitModal;
         window.openWaitModal = function () {
@@ -2272,7 +2278,7 @@ function protectWaitRequestFunctions() {
                     KambusNotify.notify({
                         type: "info",
                         title: "Wait request unavailable",
-                        message: "You marked yourself as not travelling today."
+                        message: travelStatusKnown ? "You marked yourself as not travelling today." : TRAVEL_STATUS_UNKNOWN
                     });
                 }
                 return;
@@ -2289,7 +2295,7 @@ function protectWaitRequestFunctions() {
                     KambusNotify.notify({
                         type: "info",
                         title: "Wait request unavailable",
-                        message: "You cannot request a bus wait after marking Not Travelling."
+                        message: travelStatusKnown ? "You cannot request a bus wait after marking Not Travelling." : TRAVEL_STATUS_UNKNOWN
                     });
                 }
                 return;
@@ -4784,6 +4790,7 @@ document.addEventListener("DOMContentLoaded", () => {
         loadStudentBus();
     });
     window.addEventListener("online", () => loadStudentBus(true));
+    window.addEventListener("online", () => loadTravelStatus());
     entitlementsInterval = setInterval(() => {
         loadCampusEntitlements();
         loadStudentBus();

@@ -40,9 +40,13 @@
                 "Authorization": `Bearer ${token}`,
                 ...(options.headers || {})
             }
-        });
+        }).catch(() => null);
 
-        const data = await response.json();
+        const data = await response?.json().catch(() => null);
+
+        if (!data) {
+            throw Error(window.KambusUI.noAnswerText());
+        }
 
         if (!response.ok) {
             throw Error(

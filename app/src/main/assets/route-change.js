@@ -63,8 +63,9 @@
         const response = await fetch(base + path, {
             ...options,
             headers: { "Content-Type": "application/json", "Authorization": `Bearer ${window.KambusAuth.getToken()}` }
-        });
-        const data = await response.json().catch(() => ({}));
+        }).catch(() => null);
+        const data = await response?.json().catch(() => null);
+        if (!data) throw new Error(window.KambusUI.noAnswerText());
         if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "This did not work. Please try again.");
         return data;
     }
