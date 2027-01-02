@@ -222,8 +222,16 @@
     showOfficeNumber();
   }
 
+  // For a request that got no answer, or something that is not one (a 502 page).
+  function noAnswerText() {
+    return navigator.onLine === false
+      ? "No internet. Check your mobile data or Wi-Fi."
+      : "Can't reach Kambus. Try again in a moment.";
+  }
+
   window.KambusUI = {
     setOfficeNumber: setOfficeNumber,
+    noAnswerText: noAnswerText,
     toast: (msg, type, dur) => notify({ message: msg, type: type, duration: dur }),
     sheet: showSheet,
     closeSheet: closeSheet,

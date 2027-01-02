@@ -114,7 +114,9 @@
     // --------------------------------------------------------------------
     let parentData = null;
     let linkedChildren = [];
-    let busLocations = {}; // bus_id -> location object
+    let busLocations = {}; // bus_id -> location object; missing while requests fail
+    let childrenRequest = 0;
+    let childrenLoad = null; // the request on its way
     // The map starts on a fixed default view; it is fitted to the children's
     // buses and stops once, when they are first known. After that the parent
     // stays in control of the view.
@@ -548,14 +550,33 @@
     // --------------------------------------------------------------------
     // ETA Calculation (Matching student ETA math)
     // --------------------------------------------------------------------
+    function connectionProblem() {
+        return navigator.onLine === false
+            ? ["No internet", "Check your mobile data or Wi-Fi"]
+            : ["Can't reach Kambus", "Trying again…"];
+    }
+
+    function tripIsOn(busLoc) {
+        return busLoc?.active_trip === true || busLoc?.signal_lost === true;
+    }
+
+    // Why there is no live bus on a child's card: [big text, small text].
+    function noLiveBus(busLoc, child) {
+        if (!child.bus_id) return ["No bus assigned yet", "Contact the transport office"];
+        if (!busLoc) return connectionProblem();
+        const seenAt = Date.parse(busLoc.last_seen?.timestamp);
+        if (busLoc.signal_lost === true && Number.isFinite(seenAt)) {
+            return ["Bus offline", `${window.KambusEta.lastSeenLabel(seenAt)}. No signal from the driver's phone`];
+        }
+        if (tripIsOn(busLoc)) return ["Trip has started", "No signal from the driver's phone yet"];
+        if (child.no_bus_today) return ["No bus today", `Reason: ${child.no_bus_today.reason}`];
+        return ["Bus is not running", "Live location starts with the next trip"];
+    }
+
     function calculateEta(busLoc, child) {
         if (!hasValidCoords(busLoc)) {
-            return {
-                etaText: "Bus location unavailable",
-                subText: "Waiting for driver GPS signal",
-                isLive: false,
-                distanceText: "--"
-            };
+            const [etaText, subText] = noLiveBus(busLoc, child);
+            return { etaText, subText, isLive: false, distanceText: "--" };
         }
 
         if (child.stop_latitude == null || child.stop_longitude == null || !Number.isFinite(Number(child.stop_latitude))) {
@@ -686,6 +707,8 @@
     async function fetchMyChildren() {
         const token = getToken();
         if (!token) return;
+        const request = ++childrenRequest;
+        const thisLoad = childrenLoad = { at: Date.now() };
 
         try {
             const res = await fetch(`${API_BASE}/parent/my-children`, {
@@ -701,6 +724,7 @@
             }
 
             const data = await res.json();
+            if (request !== childrenRequest) return;  // a newer request is on its way
             if (!res.ok) throw new Error(data.detail || "Failed to load linked children.");
 
             parentData = data.parent || {};
@@ -730,21 +754,24 @@
 
             // Normal state: linked children present
             document.getElementById("zeroChildrenView")?.classList.add("hidden");
-            if (activeTab === "live") {
-                document.getElementById("liveTrackingView")?.classList.remove("hidden");
-            }
+            document.getElementById(activeTab === "live" ? "liveTrackingView" : "tripHistoryView")?.classList.remove("hidden");
 
             initMap();
             renderMapLegend();
             await fetchAllBusLocations();
+            if (request !== childrenRequest) return;
             renderChildrenCards();
             updateMapVisuals();
 
         } catch (err) {
+            if (request !== childrenRequest) return;
             console.error("fetchMyChildren error:", err);
-            if (typeof notifyUser === "function") {
-                notifyUser("warn", "Notice", err.message);
-            }
+            // Old minutes are no longer true: the cards say that the connection is missing.
+            busLocations = {};
+            if (!parentData || linkedChildren.length > 0) renderChildrenCards();
+            updateMapVisuals();
+        } finally {
+            if (childrenLoad === thisLoad) childrenLoad = null;
         }
     }
 
@@ -775,6 +802,7 @@
         });
 
         await Promise.all(uniqueBusIds.map(async busId => {
+            let loc = null;
             try {
                 const res = await fetch(`${API_BASE}/buses/${busId}/location`, {
                     headers: {
@@ -783,24 +811,27 @@
                     }
                 });
                 if (res.ok) {
-                    const loc = await res.json();
-                    busLocations[busId] = loc;
+                    loc = await res.json();
                 }
             } catch (e) {
-                // Ignore per-bus location network drop
+                // The card says that the connection is missing
             }
+            if (loc) busLocations[busId] = loc;
+            else delete busLocations[busId];
         }));
     }
 
     // --------------------------------------------------------------------
     // Rendering: Multi-Child Cards
     // --------------------------------------------------------------------
-    function statusPill(child, isOff) {
+    function statusPill(child, isOff, busLoc) {
         const s = child.live_status;
         if (s === "on_bus") return ["on", "On the bus"];
         if (s === "dropped" || s === "dropped_off") return ["drop", "Dropped off"];
         if (isOff) return ["off", "Not travelling"];
-        if (s === "bus_en_route") return ["way", "Bus on the way"];
+        if (child.bus_id && !busLoc) return ["idle", "Checking…"];
+        if (s === "bus_en_route" || tripIsOn(busLoc)) return ["way", "Bus on the way"];
+        if (child.no_bus_today) return ["idle", "No bus"];
         return ["idle", child.live_status_label || "Scheduled"];
     }
 
@@ -815,6 +846,11 @@
     function renderChildrenCards() {
         const container = document.getElementById("childrenCardsContainer");
         if (!container) return;
+        if (!parentData) {
+            const [title, line] = connectionProblem();
+            container.innerHTML = `<div class="pd-empty"><b>${escapeHtml(title)}</b>${escapeHtml(line)}</div>`;
+            return;
+        }
         if (linkedChildren.length === 0) {
             container.innerHTML = `<div class="pd-empty"><b>No linked children</b>Ask the transport office to link your child.</div>`;
             return;
@@ -826,7 +862,7 @@
             const eta = calculateEta(busLoc, child);
             const gps = getGpsStatus(busLoc, child);
             const isOff = child.is_travelling_today === false || child.live_status === "not_travelling";
-            const [pillCls, pillText] = statusPill(child, isOff);
+            const [pillCls, pillText] = statusPill(child, isOff, busLoc);
             const etaBlock = isOff
                 ? `<div class="pd-eta idle"><b>Skipping today's trip</b></div>`
                 : gps.label === "bus offline"
@@ -834,6 +870,10 @@
                 : eta.isLive
                     ? `<div class="pd-eta"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small>${journeyLine(eta.etaText)}</div>`
                     : `<div class="pd-eta idle"><b>${escapeHtml(eta.etaText)}</b><small>${escapeHtml(eta.subText)}</small></div>`;
+            const tomorrowBlock = child.no_bus_tomorrow
+                ? `<div class="pd-delay"><svg aria-hidden="true"><use href="icons.svg#icon-alert"/></svg>${escapeHtml(`No bus tomorrow. Reason: ${child.no_bus_tomorrow.reason}`)}</div>` : "";
+            const gpsBlock = gps.label === "unavailable" ? ""  // the block above says why
+                : `<div class="pd-gps"><span class="gps-dot ${gps.dotClass}"></span><span class="${gps.textClass}">${escapeHtml(gps.label)}</span></div>`;
             const traffic = eta.isLive && !isOff && gps.label !== "bus offline" ? busLoc.traffic : null;
             const delayText = window.KambusTraffic?.label(traffic) || "";
             const delayBlock = delayText
@@ -850,7 +890,8 @@
                 </div>
                 ${etaBlock}
                 ${delayBlock}
-                <div class="pd-gps"><span class="gps-dot ${gps.dotClass}"></span><span class="${gps.textClass}">${escapeHtml(gps.label)}</span></div>
+                ${tomorrowBlock}
+                ${gpsBlock}
                 <div class="pd-facts">
                     <div><span>Route</span><b>${escapeHtml(child.route_name || "Standard route")}</b></div>
                     <div><span>Pickup stop</span><b>${escapeHtml(child.stop_name || "Not assigned")}</b></div>
@@ -1053,14 +1094,16 @@
                     "Content-Type": "application/json",
                     "Authorization": `Bearer ${token}`
                 }
-            });
+            }).catch(() => null);
+            if (!res) throw new Error(window.KambusUI.noAnswerText());
 
             if (res.status === 401) {
                 logout();
                 return;
             }
 
-            const data = await res.json();
+            const data = await res.json().catch(() => null);
+            if (!data) throw new Error(window.KambusUI.noAnswerText());
             if (!res.ok) throw new Error(data.detail || "Failed to load trip history.");
 
             // Backend: { days, children: [{ student_id, student_name, roll_number, events }] }
@@ -1241,17 +1284,20 @@
     async function initApp() {
         if (!checkAuth()) return;
         hideLoginView();
-        await fetchMyChildren();
+        const firstLoad = fetchMyChildren();
         setupNotificationDecorators();
 
         // 10-second polling for live GPS updates while on live tracking
         if (!pollTimer) {
             pollTimer = setInterval(async () => {
-                if (activeTab === "live" && linkedChildren.length > 0 && !document.hidden) {
-                    await fetchMyChildren();
-                }
+                // Also without children: the first request may have failed, or one is linked later.
+                if (document.hidden || (activeTab !== "live" && linkedChildren.length > 0)) return;
+                // A sleeping server needs up to a minute: wait for the answer on its way.
+                if (childrenLoad && Date.now() - childrenLoad.at < 60000) return;
+                await fetchMyChildren();
             }, 10000);
         }
+        await firstLoad;
     }
 
     // --------------------------------------------------------------------
@@ -1314,6 +1360,7 @@
         window.addEventListener("focus", () => {
             loadParentCampusEntitlements();
         });
+        window.addEventListener("online", () => refreshData());
         setInterval(() => {
             loadParentCampusEntitlements();
         }, 60000);

@@ -53,7 +53,7 @@ const DETAILS = {
     temporary_stop_change: { ok: true, data: { active: true, temporary_stop_name: 'North Gate' } },
 };
 
-function busLoader({ serverHasDetails = true, early = null } = {}) {
+function busLoader({ serverHasDetails = true, early = null, cached = null } = {}) {
     let slow = null;
     const calls = { urls: [], parts: [], myBus: 0, myStop: 0, routeStops: 0, allotment: 0, setView: 0, location: 0 };
     let now = 1_000_000;
@@ -81,9 +81,10 @@ function busLoader({ serverHasDetails = true, early = null } = {}) {
         'let idleMapCenteredStopId = null;',
         'function getToken() { return "jwt"; }',
         'function setEtaBanner(status) { calls.banner = status; }',
-        'function getInitialLoginDashboard() { return null; }',
+        'function getInitialLoginDashboard() { return cached; }',
+        'function applyStopDataFromPayload() {}',
         'function syncCachedStudentDashboard() {}',
-        'function clearStudentAssignmentTracking() { assignedStop = null; lastStudentBusLoadAt = 0; assignmentDetailsKey = null; idleMapCenteredStopId = null; }',
+        'function clearStudentAssignmentTracking() { calls.cleared = (calls.cleared || 0) + 1; assignedStop = null; lastStudentBusLoadAt = 0; assignmentDetailsKey = null; idleMapCenteredStopId = null; }',
         'function updateStudentDashboard() {}',
         'async function loadMyStop() { calls.bannerBeforeStop = calls.banner; calls.myStop++; assignedStop = { id: 1, latitude: 18, longitude: 79.5 }; }',
         'async function loadRouteStops() { calls.routeStops++; }',
@@ -105,6 +106,7 @@ function busLoader({ serverHasDetails = true, early = null } = {}) {
         'this.loadStudentBus = loadStudentBus;',
     ].join('\n');
     sandbox.calls = calls;
+    sandbox.cached = cached;
     vm.createContext(sandbox);
     vm.runInContext(code, sandbox);
     return {
@@ -535,4 +537,96 @@ test('the stop stays on the dashboard while the bus is not running', () => {
     const css = fs.readFileSync(path.join(ASSETS, 'student.css'), 'utf8');
     assert.doesNotMatch(css, /is-off \.hero-stop \{[^}]*display: none/);
     assert.match(STUDENT_HTML, /id="temporaryStopNote"/);
+});
+
+test('opening the app during a trip is not taken for a new bus', async () => {
+    // The saved dashboard says null, the server leaves the field out.
+    const saved = { bus_id: 12, bus_number: '12', active_trip: true, allotment_id: null };
+    const t = busLoader({ cached: saved });
+    await t.load();
+    assert.equal(t.calls.cleared || 0, 0, 'the same bus: nothing starts again');
+
+    for (const patch of [{ bus_id: 13 }, { allotment_id: 7 }]) {
+        const changed = busLoader({ cached: { ...saved } });
+        changed.setBus(patch);
+        await changed.load();
+        assert.equal(changed.calls.cleared, 1, 'a real change still loads everything again');
+    }
+});
+
+// ---------------------------------------------------------------- travel status
+function travelStatus(answers) {
+    const els = {}, notes = [];
+    ['btnNotTravelling', 'btnIcon', 'btnText', 'driverComplaintButton', 'btnWaitRequest', 'waitIcon', 'waitBtnText', 'waitModal']
+        .forEach(id => { els[id] = fakeEl(); });
+    els.btnText.innerText = 'Not Travelling';
+    const run = { asked: 0, now: 0, most: 0 };
+    const ctx = vm.createContext({
+        document: { getElementById: id => els[id] || null }, console: { error() {}, warn() {} },
+        window: { openWaitModal() { notes.push('opened'); }, sendWaitRequest() { notes.push('sent'); } },
+        KambusNotify: { notify: n => notes.push(n.message) },
+        API_BASE: '', getToken: () => 'jwt',
+        fetch: async () => {
+            run.asked++; run.now++; run.most = Math.max(run.most, run.now);
+            try { return await answers.shift()(); } finally { run.now--; }
+        },
+    });
+    vm.runInContext([
+        'var studentTravellingToday = true, travelStatusKnown = false, pendingDriverComplaintPolls = [];',
+        'function closeDriverComplaintAlert() {} function updateDriverPollsBadge() {}',
+        STUDENT_JS.match(/let travelStatusLoading = .*/)?.[0] || '',
+        ...['loadTravelStatus', 'updateWaitRequestButton', 'updateTravelStatusUI', 'protectWaitRequestFunctions'].map(f => extractFunc(STUDENT_JS, f)),
+        'protectWaitRequestFunctions();',
+    ].join('\n'), ctx);
+    return { ctx, els, notes, run };
+}
+const noInternet = async () => { throw new TypeError('Failed to fetch'); };
+const badGateway = async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+const serverError = async () => ({ ok: false, status: 500, json: async () => ({ detail: 'x' }) });
+const says = status => async () => ({ ok: true, status: 200, json: async () => ({ status }) });
+
+test('a failed travel status request never says the student is not travelling', async () => {
+    for (const failure of [noInternet, badGateway, serverError]) {
+        const t = travelStatus([failure, says('travelling')]);
+        await t.ctx.loadTravelStatus();
+        assert.equal(t.els.btnText.innerText, 'Not Travelling');
+        assert.ok(!t.els.btnNotTravelling.classList.contains('is-skipped'));
+        assert.equal(t.ctx.travelStatusKnown && !t.ctx.studentTravellingToday, false, 'reporting the driver stays possible');
+        assert.equal(t.els.btnWaitRequest.disabled, true);
+        t.ctx.window.openWaitModal();
+        await t.ctx.window.sendWaitRequest(5);
+        assert.equal(t.notes.length, 2);
+        t.notes.forEach(n => assert.doesNotMatch(n, /opened|sent|not travelling/i));
+
+        await t.ctx.loadTravelStatus();
+        assert.equal(t.els.btnWaitRequest.disabled, false, 'the answer is here');
+        await t.ctx.loadTravelStatus();
+        assert.equal(t.run.asked, 2, 'a known status is not asked for again');
+    }
+});
+
+test('the server saying "not travelling" still does', async () => {
+    const t = travelStatus([says('not_travelling')]);
+    await t.ctx.loadTravelStatus();
+    assert.equal(t.els.btnText.innerText, 'Skipped Today');
+    t.ctx.window.openWaitModal();
+    assert.match(t.notes[0], /marked yourself as not travelling/);
+});
+
+test('two travel status requests never run at once, and a slow answer does not undo a tap', async () => {
+    let answer;
+    const t = travelStatus([() => new Promise(done => { answer = done; })]);
+    const first = t.ctx.loadTravelStatus();
+    await t.ctx.loadTravelStatus();
+    assert.deepEqual([t.run.asked, t.run.most], [1, 1]);
+    t.ctx.updateTravelStatusUI('not_travelling');  // the student marked it meanwhile
+    answer(await says('travelling')());
+    await first;
+    assert.equal(t.els.btnText.innerText, 'Skipped Today');
+});
+
+test('an unknown travel status is asked for again by the refresh and when the phone is back online', () => {
+    const timer = extractFunc(STUDENT_JS, 'startLiveTracking').split('setInterval(')[1];
+    assert.match(timer, /await loadStudentBus\(\);[\s\S]*loadTravelStatus\(\);/);
+    assert.match(STUDENT_JS, /addEventListener\("online", \(\) => loadTravelStatus\(\)\);/);
 });
