@@ -27,6 +27,10 @@ test('student: each type opens its screen', () => {
     assert.deepEqual(open('driver_complaint_poll'), [true, 'polls']);
     assert.deepEqual(open('permanent_stop_rejected'), [true, 'stop']);
     assert.deepEqual(open('bus_changed'), [true, 'back', 'back', 'back', 'top', 'bus']);
+    for (const type of ['bus_near', 'no_bus_day']) {
+        layers = 0;
+        assert.deepEqual(open(type), [true, 'back', 'top', 'bus']);
+    }
     assert.deepEqual(open('announcement'), [false]);
 });
 

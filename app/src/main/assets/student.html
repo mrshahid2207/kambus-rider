@@ -2011,7 +2011,7 @@
         <div class="hero-eta">
             <div class="min-w-0">
                 <span id="etaHeroLabel" class="hero-label"></span>
-                <div id="etaValue" class="tabular-nums truncate mt-0.5" aria-live="polite">-- min</div>
+                <div id="etaValue" class="tabular-nums truncate mt-0.5 is-text" aria-live="polite">Checking your bus…</div>
             </div>
         </div>
         <div id="journey" class="journey is-idle" aria-hidden="true">
@@ -2019,7 +2019,7 @@
             <span class="journey-end"><svg><use href="icons.svg#icon-map-pin"/></svg></span>
         </div>
         <div class="hero-foot">
-            <div id="myStopEta" class="hero-status">Calculating…</div>
+            <div id="myStopEta" class="hero-status">This can take a minute</div>
             <div class="hero-stop">
                 <span class="sr-only"><span id="myStopLabel">Pickup Stop</span></span>
                 <button id="viewStopOnMap" type="button" title="Show my stop on the map"><span id="myStopName" class="hero-stop-name"><span class="k-skel inline-block w-24 h-4">Loading stop...</span></span></button>
@@ -2031,6 +2031,7 @@
         </div>
         <button id="routeChangeNote" type="button" class="hero-temp hero-route hidden"></button>
         <p id="temporaryStopNote" class="hero-temp hidden"></p>
+        <p id="noBusTomorrowNote" class="hero-temp hidden"></p>
         <div id="trafficNote" class="hero-traffic hidden" role="status"><svg aria-hidden="true"><use href="icons.svg#icon-alert"/></svg><span></span></div>
         <!-- Hidden elements preserved for JS compatibility -->
         <div id="etaBar" class="hidden"><div id="etaChip"></div></div>
@@ -3982,6 +3983,7 @@
         const hours = /\bh(r|rs|our|ours)?\b/i.test(text);
         const here = /arriv|reached|at (your|the) stop|now/i.test(text);
         const mins = here ? 0 : nums && !hours ? Number(nums[0]) : 20;
+        line.style.display = /passed/i.test(text) ? "none" : "";  // nothing left to travel to the stop
         line.classList.toggle("is-idle", !live);
         line.style.setProperty("--p", live ? (1 - Math.min(20, mins) / 20) * 0.88 : 0);
     }
