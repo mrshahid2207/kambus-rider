@@ -9,19 +9,19 @@ const vm = require('vm');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/student.js'), 'utf8');
 const SOS = SRC.slice(SRC.indexOf('let _sosCooldown'), SRC.indexOf('window.triggerSOS'));
 
-function page({ confirmed, status = 200 }) {
-    const sent = [], said = [];
+function page({ confirmed, status = 200, answer = {} }) {
+    const sent = [], said = [], asked = [];
     const ctx = vm.createContext({
         API_BASE: '', console: { error() {} }, setTimeout() {}, navigator: {},
-        getToken: () => 't', alert: text => said.push(text), confirm: async () => confirmed,
+        getToken: () => 't', alert: text => said.push(text), confirm: async text => { asked.push(text); return confirmed; },
         fetch: async (url, options) => {
             sent.push(JSON.parse(options.body));
             if (status === 0) throw new TypeError('offline');
-            return { ok: status < 400, status };
+            return { ok: status < 400, status, json: async () => { if (answer === null) throw new SyntaxError('cut off'); return answer; } };
         },
     });
     vm.runInContext(SOS, ctx);
-    return { sent, said, sos: () => ctx.triggerSOS() };
+    return { sent, said, asked, sos: () => ctx.triggerSOS() };
 }
 
 test('Cancel sends no SOS', async () => {
@@ -35,7 +35,25 @@ test('Confirm sends one SOS with a text note', async () => {
     await Promise.all([p.sos(), p.sos()]);
     assert.equal(p.sent.length, 1);
     assert.equal(typeof p.sent[0].message, 'string');
-    assert.match(p.said[0], /sent!/);
+    assert.match(p.said[0], /^SOS sent\./);
+});
+
+test('the SOS names only the people who were told', async () => {
+    const office = 'SOS sent. Your college office has been told.';
+    for (const [answer, text] of [
+        [{ parents_told: 0 }, office],
+        [{ parents_told: 1 }, `${office} Your parent has been told too.`],
+        [{ parents_told: 2 }, `${office} Your parents have been told too.`],
+        [{}, office], [null, office], // an older server, an answer cut off halfway
+    ]) {
+        const p = page({ confirmed: true, answer });
+        await p.sos();
+        assert.deepEqual(p.asked, ['Send an SOS alert to your college office?']);
+        assert.deepEqual(p.said, [text]);
+    }
+    const again = page({ confirmed: true, status: 429 });
+    await again.sos();
+    assert.deepEqual(again.said, ['SOS already sent. Your college office has been told.']);
 });
 
 test('a failed SOS says so and can be sent again at once', async () => {

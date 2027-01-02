@@ -95,6 +95,9 @@ function busLoader({ serverHasDetails = true, early = null } = {}) {
         'async function fetchBusLocation() { calls.location++; }',
         extractFunc(STUDENT_JS, 'getAssignmentDetailsKey'),
         'function updateStopCardLabel() {}',
+        'function renderNoBusTomorrow(tomorrow) { calls.noBusTomorrow = tomorrow; }',
+        'function showBusOffline(seen) { calls.banner = "Bus offline"; calls.seen = seen; }',
+        'function showConnectionProblem() { calls.banner = "connection"; }',
         'let studentBusLoad = null;',
         extractFunc(STUDENT_JS, 'answerPart'),
         extractFunc(STUDENT_JS, 'takeEarlyBusAnswer'),
@@ -182,19 +185,45 @@ test('on a slow connection the 5 s refresh waits instead of discarding the answe
     assert.equal(t.calls.banner, 'Trip ended');
 });
 
-test('opening the app shows the last known "not running" at once, marked as being checked', () => {
+test('opening the app says it is checking, whatever was saved last time', () => {
     const seen = {};
-    const detail = { textContent: '' };
-    const ctx = vm.createContext({
-        setEtaBanner: (status) => { seen.banner = status; }, setEtaPillState: (state) => { seen.pill = state; },
-        document: { getElementById: () => detail },
-    });
-    vm.runInContext(`${extractFunc(STUDENT_JS, 'showLastKnownBusStatus')}; this.show = showLastKnownBusStatus;`, ctx);
-    ctx.show({ bus_id: 1, active_trip: true });
-    ctx.show(null);
-    assert.deepEqual(seen, {}, 'a running bus is never shown from memory');
-    ctx.show({ bus_id: 1, active_trip: false });
-    assert.deepEqual([seen.banner, seen.pill, detail.textContent], ['Trip ended', 'updating', 'Checking for a live trip…']);
+    const ctx = vm.createContext({ setEtaBanner: (status, eta) => { seen.eta = eta; }, setEtaPillState: (state) => { seen.pill = state; } });
+    vm.runInContext(`${extractFunc(STUDENT_JS, 'showCheckingBus')}; this.show = showCheckingBus;`, ctx);
+    ctx.show();
+    assert.deepEqual(seen, { eta: 'Checking your bus… • This can take a minute', pill: 'updating' });
+
+    assert.doesNotMatch(STUDENT_JS, /showLastKnownBusStatus/);
+    const start = STUDENT_JS.slice(STUDENT_JS.indexOf('const initialLoginData = getInitialLoginDashboard();\n    if (initialLoginData) {\n        if (initialLoginData.bus_id) {\n            updateStudentDashboard'));
+    assert.match(start.slice(0, start.indexOf('// 1. Initialize Map')), /\n    }\n    showCheckingBus\(\);/, 'also when nothing was saved');
+    assert.match(STUDENT_HTML, /id="etaValue"[^>]*>Checking your bus…</, 'the page itself says it before any script runs');
+});
+
+test('a silent trip counts as running and shows where the bus was last seen', async () => {
+    const t = busLoader();
+    const last_seen = { latitude: 18, longitude: 79.5, timestamp: '2027-01-04T03:00:00Z' };
+    t.setBus({ active_trip: false, signal_lost: true, last_seen });
+    await t.load();
+    assert.equal(t.calls.banner, 'Bus offline');
+    assert.deepEqual({ ...t.calls.seen }, { ...last_seen, bus_id: 12 });
+    assert.equal(t.calls.location, 1, 'the live position is asked for as long as the trip is on');
+    assert.equal(t.calls.setView, 0);
+    t.setBus({ signal_lost: false, last_seen: null });
+    t.advance(5000);
+    await t.load();
+    assert.equal(t.calls.banner, 'Trip ended');
+});
+
+test('a request that fails is a connection problem, not a missing bus', async () => {
+    const t = busLoader();
+    t.setSlow(Promise.reject(new TypeError('Failed to fetch')));
+    await t.load();
+    assert.equal(t.calls.banner, 'connection');
+    t.setSlow(null);
+    t.setBus({ active_trip: false });
+    t.advance(5000);
+    await t.load();
+    assert.equal(t.calls.banner, 'Trip ended');
+    assert.match(STUDENT_JS, /window\.addEventListener\("online", \(\) => loadStudentBus\(true\)\);/);
 });
 
 test('no signal does not wipe the temporary stop, and it is back when the app opens', async () => {

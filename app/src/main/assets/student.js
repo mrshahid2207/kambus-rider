@@ -310,6 +310,14 @@ function setEtaBanner(status, eta, isLive = false) {
         etaElement.textContent = "Bus is not running";
         if (labelElement) labelElement.textContent = "Right now";
         if (detailElement) detailElement.textContent = "Live location starts with the next trip";
+        // The office marked today as a day without this bus: say that, and why.
+        const noBusToday = typeof studentAssignment === "undefined" ? null : studentAssignment?.no_bus_today;
+        if (noBusToday) {
+            etaElement.textContent = "No bus today";
+            etaElement.setAttribute("aria-label", `No bus today. Reason: ${noBusToday.reason}`);
+            if (labelElement) labelElement.textContent = "";
+            if (detailElement) detailElement.textContent = `Reason: ${noBusToday.reason}`;
+        }
     }
 
     etaElement.className = "tabular-nums truncate mt-0.5" + (String(main).length > 10 ? " is-text" : "");
@@ -371,6 +379,16 @@ function showBusOffline(location) {
     showTraffic(null);
     const latitude = Number(location?.latitude);
     const longitude = Number(location?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        // The phone has sent nothing at all on this trip: there is no "last seen".
+        removeBusMarker();
+        const distance = document.getElementById("myStopDistance");
+        if (distance) distance.textContent = "";
+        setEtaBanner("No signal yet", "Trip has started • No signal from the driver's phone yet");
+        setEtaPillState("updating");
+        updateMyStopLive("Trip has started");
+        return;
+    }
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
         updateBusOnMap(location);
         setBusMarkerOffline(true);
@@ -395,6 +413,12 @@ function showBusOffline(location) {
     setEtaBanner("Bus offline", `${label.replace(/^Last seen\s*/i, "") || label} • No signal from the driver's phone`);
     setEtaPillState("offline");
     updateMyStopLive(`Bus offline • ${label}`);
+}
+
+// The request itself failed. That says nothing about the bus.
+function showConnectionProblem() {
+    if (navigator.onLine === false) setEtaBanner("No internet", "No internet • Check your mobile data or Wi-Fi");
+    else setEtaBanner("Can't reach Kambus", "Can't reach Kambus • Trying again…");
 }
 
 // ========================================================================
@@ -474,7 +498,7 @@ function updateEtaBanner(location) {
     const destinationLabel = "Live • On the way";
 
     if (location?.stop_passed === true) {
-        setEtaBanner(`Live • ${assignedStop.name}`, "Passed", true);
+        setEtaBanner(`Live • ${assignedStop.name}`, "Passed • Bus has left your stop", true);
         updateMyStopLive("Passed");
         return;
     }
@@ -516,7 +540,7 @@ function updateEtaBanner(location) {
     }
 
     if (hasArrivedAtAssignedStop && distance >= PASSED_DISTANCE_METRES) {
-        setEtaBanner(`Live • ${assignedStop.name}`, "Passed", true);
+        setEtaBanner(`Live • ${assignedStop.name}`, "Passed • Bus has left your stop", true);
         updateMyStopLive("Passed");
         return;
     }
@@ -1142,6 +1166,7 @@ async function fetchBusLocation() {
     const version = studentAssignmentVersion;
     const token = getToken();
     if (!token) return;
+    let answered = false;
 
     try {
         const response = await fetch(`${API_BASE}/buses/${assignedBusId}/location`, {
@@ -1153,11 +1178,18 @@ async function fetchBusLocation() {
         });
 
         const data = await response.json();
+        answered = true;
         if (version !== studentAssignmentVersion) return;
 
         if (!response.ok) {
             console.warn(`[WARN] Bus location fetch status HTTP ${response.status}:`, data);
             updateEtaBanner(null);
+            return;
+        }
+
+        if (data.signal_lost === true) {
+            // The trip is still on; only the driver's phone is silent.
+            showBusOffline({ ...data.last_seen, bus_id: assignedBusId });
             return;
         }
 
@@ -1234,7 +1266,8 @@ async function fetchBusLocation() {
     } catch (error) {
         if (version !== studentAssignmentVersion) return;
         console.error("[ERROR] Failed to fetch live bus location:", error);
-        updateEtaBanner(null);
+        if (answered) updateEtaBanner(null);
+        else showConnectionProblem();
     }
 }
 
@@ -1537,6 +1570,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         return false;
     }
     const thisLoad = studentBusLoad = { at: now };
+    let answered = false;
 
     try {
         const initialLoginData = getInitialLoginDashboard();
@@ -1571,6 +1605,7 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         const response = await takeEarlyBusAnswer(token) || await askBus(wantDetails);
 
         const data = await response.json();
+        answered = true;
         let details = data?.details || null;
         if (data) delete data.details;
         if (request !== studentAssignmentRequest) return false;
@@ -1600,6 +1635,9 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
         studentAssignment = data;
         busTripActive = data.active_trip === true;
         updateStopCardLabel(data);
+        // The driver's phone is silent, but the trip is still on.
+        if (data.signal_lost === true) busTripActive = true;
+        renderNoBusTomorrow(data.no_bus_tomorrow);
         studentStopPassed = busTripActive && data.stop_passed === true;
         // After a restart/reload the app has forgotten an active wait request;
         // look it up once per trip so its status, countdown, cancel and
@@ -1657,7 +1695,9 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
             return true;
         }
 
-        if (data.location && Number.isFinite(Number(data.location.latitude)) && Number.isFinite(Number(data.location.longitude))) {
+        if (data.signal_lost === true) {
+            showBusOffline({ ...data.last_seen, bus_id: data.bus_id });
+        } else if (data.location && Number.isFinite(Number(data.location.latitude)) && Number.isFinite(Number(data.location.longitude))) {
             const initialLocation = {
                 latitude: Number(data.location.latitude),
                 longitude: Number(data.location.longitude),
@@ -1684,20 +1724,18 @@ async function loadStudentBus(forceRefresh = false, options = {}) {
     } catch (error) {
         if (request !== studentAssignmentRequest) return false;
         console.error("[ERROR] Failed to load assigned bus from API:", error);
-        setEtaBanner("Bus unavailable", "ETA unavailable");
+        if (answered) setEtaBanner("Bus unavailable", "ETA unavailable");
+        else showConnectionProblem();
         return false;
     } finally {
         if (studentBusLoad === thisLoad) studentBusLoad = null;
     }
 }
 
-// Opening the app: what was true last time is on screen at once, marked as
-// being checked. The live answer replaces it a moment later.
-function showLastKnownBusStatus(cached) {
-    if (!cached || !cached.bus_id || cached.active_trip !== false) return;
-    setEtaBanner("Trip ended", "Bus is not travelling");
-    const detail = document.getElementById("myStopEta");
-    if (detail) detail.textContent = "Checking for a live trip…";
+// Opening the app: what was true last time may be wrong now, and a sleeping
+// server needs up to a minute. Say so until its answer is here.
+function showCheckingBus() {
+    setEtaBanner("Checking your bus", "Checking your bus… • This can take a minute");
     setEtaPillState("updating");
 }
 
@@ -1711,6 +1749,14 @@ function updateStopCardLabel(data) {
     if (!label) return;
     const evening = data && data.active_trip === true && data.trip_type === "evening";
     label.textContent = evening ? "Drop-off Stop" : "Pickup Stop";
+}
+
+// A line below: the office marked tomorrow as a day without this bus.
+function renderNoBusTomorrow(tomorrow) {
+    const note = document.getElementById("noBusTomorrowNote");
+    if (!note) return;
+    note.textContent = tomorrow ? `No bus tomorrow. Reason: ${tomorrow.reason}` : "";
+    note.classList.toggle("hidden", !tomorrow);
 }
 
 // Says which trips a temporary stop covers and until when. The stop name above
@@ -3020,6 +3066,7 @@ if (typeof KambusNotify !== "undefined") {
                         });
                     }
                     window.KambusNotificationCenter?.refresh();
+                    if (data.type === "no_bus_day") scheduleWsBusRefresh();
                 }
             } catch (err) {
                 console.warn("WebSocket message parse error:", err);
@@ -4661,8 +4708,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (initialLoginData.stop_id) {
             applyStopDataFromPayload(initialLoginData);
         }
-        showLastKnownBusStatus(initialLoginData);
     }
+    showCheckingBus();
 
     // 1. Initialize Map
     initializeMap();
@@ -4736,6 +4783,7 @@ document.addEventListener("DOMContentLoaded", () => {
         loadCampusEntitlements();
         loadStudentBus();
     });
+    window.addEventListener("online", () => loadStudentBus(true));
     entitlementsInterval = setInterval(() => {
         loadCampusEntitlements();
         loadStudentBus();
@@ -6127,7 +6175,7 @@ async function triggerSOS() {
     _sosSending = true;
     try {
         // kambus-ui.js replaces confirm() with a dialog that returns a Promise.
-        const confirmed = await confirm("Send an SOS emergency alert? Your college admin and your parents will be told.");
+        const confirmed = await confirm("Send an SOS alert to your college office?");
         if (!confirmed) return;
 
         // One tap is enough in an emergency: no more questions after this.
@@ -6151,13 +6199,17 @@ async function triggerSOS() {
             body: JSON.stringify(payload),
         });
         if (resp.status === 429) {
-            _sosMsg("SOS already sent recently. Your admin and parents have been told.");
+            _sosMsg("SOS already sent. Your college office has been told.");
             return;
         }
         if (!resp.ok) throw new Error(`SOS failed with status ${resp.status}`);
         _sosCooldown = true;
         setTimeout(() => { _sosCooldown = false; }, 60000);
-        _sosMsg("SOS alert sent! Your college admin and your parents have been told.");
+        // Only name parents who were really told. An older server does not say.
+        let parentsTold = 0;
+        try { parentsTold = Number((await resp.json()).parents_told) || 0; } catch (_) {}
+        _sosMsg("SOS sent. Your college office has been told." + (parentsTold > 0
+            ? ` Your ${parentsTold === 1 ? "parent has" : "parents have"} been told too.` : ""));
     } catch (err) {
         console.error("[SOS]", err);
         _sosMsg("Your SOS was NOT sent. Check your internet and try again, or call your college or 112 now.");
@@ -6184,7 +6236,7 @@ window.loadMyFees = loadMyFees;
 
 // These are about the bus, which the first screen shows.
 const HOME_NOTIFICATIONS = new Set([
-    "trip_started", "trip_ended", "bus_approaching", "bus_changed", "stop_changed", "route_change", "alternative_bus_allotted",
+    "trip_started", "trip_ended", "bus_near", "bus_approaching", "no_bus_day", "bus_changed", "stop_changed", "route_change", "alternative_bus_allotted",
     "delay_alert", "detour_alert", "bus_breakdown", "emergency_sos", "temporary_stop_removed", "permanent_stop_approved",
     "wait_started", "wait_accepted", "wait_rejected", "wait_budget_exhausted",
 ]);

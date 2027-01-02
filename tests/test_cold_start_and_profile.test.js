@@ -113,6 +113,7 @@ describe('Cold-start cache reconciliation, single render path & breakdown SOS pe
             extractFunc(src, 'setMyStopState'),
             extractFunc(src, 'updateStudentDashboard'),
             extractFunc(src, 'updateStopCardLabel'),
+            extractFunc(src, 'renderNoBusTomorrow'),
             'let studentBusLoad = null;',
             extractFunc(src, 'answerPart'),
             extractFunc(src, 'takeEarlyBusAnswer'),
